@@ -26,7 +26,8 @@
 
 ### Open the Loki Patches menu
 
-- Long press the ChatGPT icon on your home screen → **Loki Patches**.
+- In ChatGPT: **Settings → Loki Patches** (the row under your account).
+- Or long press the ChatGPT icon on your home screen → **Loki Patches**.
 
 ### Notes
 
@@ -55,4 +56,4 @@
 
 ## Switches
 
-Open Loki Patches (Settings card or long-press the icon). Every patch you applied has a switch under **Privacy** or **Chats**. Turn one off and ChatGPT behaves as unpatched for that feature; the app offers a restart.
+Open Loki Patches (ChatGPT's Settings, or long-press the icon). Every patch you applied has a switch under **Privacy** or **Chats**. Turn one off and ChatGPT behaves as unpatched for that feature; the app offers a restart.
