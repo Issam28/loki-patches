@@ -1,4 +1,11 @@
 <!-- HEADER_START -->
+# <img src="../../assets/icons/com.openai.chatgpt.png" width="36" height="36" align="top" alt=""> ChatGPT
+
+![version](https://img.shields.io/badge/version-1.2026.328-2563eb?style=for-the-badge&labelColor=0d1117) ![patches](https://img.shields.io/badge/patches-9-14b8a6?style=for-the-badge&labelColor=0d1117) ![file](https://img.shields.io/badge/file-APKM-0ea5e9?style=for-the-badge&labelColor=0d1117) ![menu](https://img.shields.io/badge/menu-Long--press%20app%20icon-6e7681?style=for-the-badge&labelColor=0d1117)
+
+[← All apps](../../README.md#apps)&nbsp;&nbsp;•&nbsp;&nbsp;`com.openai.chatgpt`&nbsp;&nbsp;•&nbsp;&nbsp;[v3.7.0](https://github.com/lokesh-sparrow/loki-patches/releases/tag/v3.7.0)
+
+**🎯 Supported versions:** `1.2026.328`
 <!-- HEADER_END -->
 
 ## Features
@@ -33,6 +40,17 @@
 ## Patches
 
 <!-- PATCHES_START -->
+| 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
+|---|---|---|
+| **Copy answers as plain text (ChatGPT)** | Copying an answer gives clean text: no ** stars, # headings or [link](...) marks. Code is kept as is. |  |
+| **Export chats as Markdown (ChatGPT)** | Adds Export as Markdown to every chat's ⋮ menu: the chat is saved as a .md file in Downloads/ChatGPT, ready to share. |  |
+| **GmsCore support (ChatGPT)** | Continue with Google and notifications work through MicroG-RE instead of Google Play services. MicroG-RE must be installed and signed in. |  |
+| **Hide ads (ChatGPT)** | Hides the sponsored cards ChatGPT shows below answers and in search on the Free and Go plans. Answers, chats and images are not changed. |  |
+| **Hide follow-up suggestions (ChatGPT)** | Hides the suggested next questions under answers and the floating follow-up button. |  |
+| **Hide upgrade prompts (ChatGPT)** | Hides the Try Plus and free-trial pop-ups, the upgrade banners and invite prompts. Your plan does not change. |  |
+| **Open links in your browser (ChatGPT)** | Links open in your default browser app instead of ChatGPT's in-app browser tab. |  |
+| **Remove telemetry (ChatGPT)** | Stops crash reports, usage tracking and app events going to Sentry, Datadog, Segment and OpenAI. Chats and sign-in are not affected. |  |
+| **Temporary chats by default (ChatGPT)** | Every new chat starts as a temporary chat: not saved to history, not used for training. |  |
 <!-- PATCHES_END -->
 
 ## Switches
