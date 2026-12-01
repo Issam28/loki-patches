@@ -47,25 +47,44 @@ public final class GboardRambler {
         pending = null;
         logged = 0;
         floor = -1f;
+        recent.clear();
+        lastLevelAt = 0L;
     }
 
     /** How far above the room's own noise a level must be to count as talking. */
     static final int ABOVE_NOISE = 18;
+    /** Levels below this are gaps between Rambler's audio chunks, not the room: they never set the noise floor. */
+    static final int GAP = 5;
+    /** The noise floor is the quiet end of the last 3 seconds (about 48 levels). */
+    private static final int WINDOW = 48;
+    /** "Quiet end" = this share of the recent levels is at or below the floor (the 20th percentile). */
+    private static final float QUIET_SHARE = 0.2f;
+    /** With no level for this long, Rambler is not listening any more: a countdown still waiting does nothing. */
+    private static final long LISTENING_GAP_MS = 1500L;
     private static int logged;
     private static float floor = -1f;
+    private static long lastLevelAt;
+    private static final java.util.ArrayDeque<Integer> recent = new java.util.ArrayDeque<>();
 
     /**
      * Rambler's voice level (0-100), sent about 16 times a second while it listens. Rooms are never silent: a quiet
-     * room on a phone reads 20-35. So the room's noise floor is learned as the session runs (it drops straight to a
-     * quieter level and creeps up slowly), and only a level clearly above it counts as talking. Talking restarts the
-     * countdown; anything else lets it run. The first level of a session starts it.
+     * room on a phone reads 20-35, a fan or air conditioner more. The noise floor is the quiet end of the last 3
+     * seconds, so a steady fan stays "noise" and a split-second dip (a gap between audio chunks) cannot drag the
+     * floor to zero and turn the fan into "talking". Only a level clearly above the floor counts as talking.
+     * Talking restarts the countdown; anything else lets it run. The first level of a session starts it.
      */
     public static synchronized void level(Object timer, boolean rambler, int level) {
         try {
             if (!rambler) return;
-            if (level > 0) {
-                if (floor < 0 || level < floor) floor = level;
-                else floor += 0.15f; // about 2.5 a second, so a long burst of speech cannot become "noise"
+            lastLevelAt = android.os.SystemClock.uptimeMillis();
+            if (level >= GAP) {
+                recent.addLast(level);
+                if (recent.size() > WINDOW) recent.removeFirst();
+                int[] sorted = new int[recent.size()];
+                int i = 0;
+                for (int value : recent) sorted[i++] = value;
+                java.util.Arrays.sort(sorted);
+                floor = sorted[Math.min(sorted.length - 1, (int) (sorted.length * QUIET_SHARE))];
             }
             boolean talking = floor >= 0 && level >= floor + ABOVE_NOISE;
             if (logged < 400 && (logged < 30 || logged % 16 == 0)) {
@@ -90,6 +109,12 @@ public final class GboardRambler {
                 synchronized (GboardRambler.class) {
                     if (pending != self[0]) return;
                     pending = null;
+                    // Rambler already finished (levels stopped): nothing to stop, so do not fire a second stop.
+                    if (lastLevelAt > 0
+                            && android.os.SystemClock.uptimeMillis() - lastLevelAt > LISTENING_GAP_MS) {
+                        LokiLog.debug("gboard rambler countdown ended after the session; nothing to stop");
+                        return;
+                    }
                 }
                 // Rambler does not always arm Gboard's own time-out, so fire it either way; if the microphone is
                 // already closed, Gboard just notes that there is nothing to stop.
