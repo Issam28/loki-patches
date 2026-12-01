@@ -356,6 +356,67 @@ private val clipboardCount = bytecodePatch {
     }
 }
 
+/**
+ * Clean links when copied: ClearURLs' rules (github.com/ClearURLs/Rules, LGPL-3.0) ship inside the app as
+ * assets/loki/clearurls.json, so cleaning works offline from the first launch; the keyboard refreshes them daily.
+ */
+private val linkRules = resourcePatch {
+    execute {
+        val bytes = LinkRulesSource::class.java.getResourceAsStream("/gboard/clearurls.json")?.use { it.readBytes() }
+            ?: throw app.morphe.patcher.patch.PatchException("gboard/clearurls.json is missing from the bundle")
+        val dir = get("assets").resolve("loki")
+        dir.mkdirs()
+        dir.resolve("clearurls.json").writeBytes(bytes)
+    }
+}
+
+/** Anchor for the class loader that reads the bundled rules. */
+private object LinkRulesSource
+
+/** Where Gboard reads a new clip for its paste suggestion and clip history (named by its trace label). */
+private const val CLIP_UPDATE = "ClipDataUpdateNotification\$Companion.notify->NotificationCenter.notify"
+
+/**
+ * Starts the clipboard listener from the flag lookup, which runs in the keyboard as soon as it starts (that cleans
+ * the clipboard for every other app), and routes Gboard's own read of a new clip through the cleaner, so its paste
+ * suggestion and clip history only ever hold the clean link.
+ */
+private val linkCleaner = bytecodePatch {
+    dependsOn(gboardFlagHook, linkRules)
+    execute {
+        flagGetter.method.addInstructions(0, "invoke-static {}, Lapp/loki/extension/GboardLinks;->start()V")
+        var replaced = 0
+        classDefForEach { def ->
+            if (def.type.startsWith("Lapp/")) return@classDefForEach
+            val hits = def.methods.filter { method ->
+                method.implementation?.instructions?.any {
+                    ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference
+                        as? com.android.tools.smali.dexlib2.iface.reference.StringReference)?.string == CLIP_UPDATE
+                } == true
+            }
+            if (hits.isEmpty()) return@classDefForEach
+            val mutable = mutableClassDefBy(def)
+            for (hit in hits) {
+                val method = mutable.methods.first { it.name == hit.name && it.parameterTypes == hit.parameterTypes }
+                val instructions = method.implementation!!.instructions.toList()
+                for ((index, instruction) in instructions.withIndex()) {
+                    val ref = (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference ?: continue
+                    if (ref.definingClass != "Landroid/content/ClipboardManager;" || ref.name != "getPrimaryClip") continue
+                    val register = (instruction as com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c).registerC
+                    method.replaceInstruction(
+                        index,
+                        "invoke-static {v$register}, Lapp/loki/extension/GboardLinks;->primaryClip(" +
+                            "Landroid/content/ClipboardManager;)Landroid/content/ClipData;",
+                    )
+                    replaced++
+                }
+            }
+        }
+        if (replaced != 1) throw app.morphe.patcher.patch.PatchException("Gboard: clip update read not found ($replaced)")
+    }
+}
+
 /** Gboard's "%d hours" text for the clipboard slider (plurals id in 18.6.10). */
 private const val CLIPBOARD_PLURALS = 0x7f120007L
 
@@ -365,13 +426,13 @@ private const val CLIPBOARD_PLURALS = 0x7f120007L
  */
 val gboardClipboardPatch = bytecodePatch(
     name = "Clipboard history (Gboard)",
-    description = "Keeps clips up to 30 days or forever and shows up to 500 of them. Copied passwords are still " +
-        "deleted after 1 hour; pinned clips stay.",
+    description = "Keeps clips up to 30 days or forever, shows up to 500 and removes trackers from copied links. " +
+        "Copied passwords still go after 1 hour.",
 ) {
     category("Feature")
     compatibleWith(Constants.COMPATIBILITY_GBOARD)
     dependsOn(
-        gboardFlagHook, menuPatch, gboardMenuEntryPatch, clipboardLabels, clipboardCount, sensitiveClips,
+        gboardFlagHook, menuPatch, gboardMenuEntryPatch, clipboardLabels, clipboardCount, sensitiveClips, linkCleaner,
         menuFlagPatch("app.loki.menu.gboardclipboard"),
     )
     execute { }

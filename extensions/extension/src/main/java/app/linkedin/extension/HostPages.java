@@ -81,6 +81,12 @@ final class HostPages {
         imoToggle(context, page, "app.loki.menu.gboardclipboard", "Delete copied passwords after 1 hour",
                 "Passwords and codes copied from password managers or bank apps leave the clipboard after an hour, whatever the keep setting.",
                 app.loki.extension.GboardClipboard.SENSITIVE, true);
+        imoToggle(context, page, "app.loki.menu.gboardclipboard", "Clean links when copied",
+                "Removes trackers (utm_, fbclid, si, X's s and t, Amazon ref) from links you copy, using ClearURLs' rules. "
+                        + "Works while Gboard (Loki) is your keyboard.", app.loki.extension.GboardLinks.SWITCH, true);
+        imoToggle(context, page, "app.loki.menu.gboardclipboard", "Update link rules daily",
+                "Once a day, fetches ClearURLs' newest rules (37 KB, only when they changed). Off keeps the built-in copy.",
+                app.loki.extension.GboardLinks.UPDATE, true);
         imoToggle(context, page, "app.loki.menu.gboardfeatures", "Pass as a Pixel 9 Pro",
                 "Gboard tells Google it runs on a Pixel 9 Pro, so Writing Tools and Rambler are offered. Only Gboard sees it.",
                 app.loki.extension.GboardDevice.SWITCH, true);
