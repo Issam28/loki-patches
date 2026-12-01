@@ -1,3 +1,11 @@
+## 3.7.1 (2026-12-01)
+
+### Fixes
+- **Gboard:** Rambler auto-stop now ends voice typing more reliably after you stop speaking in a quiet room, and no longer sends a second stop.
+- **Gboard:** When you copy a link, Gboard now removes the tracking part (like ?si= on YouTube or ?utm_ on websites) so you paste a clean link. Turn it off in Loki Patches → Clipboard.
+
+**78 patches for 13 apps.** Full list in the [README](https://github.com/lokesh-sparrow/loki-patches#apps).
+
 ## 3.7.0 (2026-11-30)
 
 ### New Features

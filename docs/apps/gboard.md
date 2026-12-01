@@ -3,7 +3,7 @@
 
 ![version](https://img.shields.io/badge/version-18.6.10.1002251336--release--arm64--v8a-2563eb?style=for-the-badge&labelColor=0d1117) ![patches](https://img.shields.io/badge/patches-7-14b8a6?style=for-the-badge&labelColor=0d1117) ![file](https://img.shields.io/badge/file-APKM-0ea5e9?style=for-the-badge&labelColor=0d1117) ![menu](https://img.shields.io/badge/menu-Loki%20Patches%20in%20the%20app%20list-6e7681?style=for-the-badge&labelColor=0d1117)
 
-[← All apps](../../README.md#apps)&nbsp;&nbsp;•&nbsp;&nbsp;`com.google.android.inputmethod.latin`&nbsp;&nbsp;•&nbsp;&nbsp;[v3.7.0](https://github.com/lokesh-sparrow/loki-patches/releases/tag/v3.7.0)
+[← All apps](../../README.md#apps)&nbsp;&nbsp;•&nbsp;&nbsp;`com.google.android.inputmethod.latin`&nbsp;&nbsp;•&nbsp;&nbsp;[v3.7.1](https://github.com/lokesh-sparrow/loki-patches/releases/tag/v3.7.1)
 
 **🎯 Supported versions:** `18.6.10.1002251336-release-arm64-v8a`
 <!-- HEADER_END -->
@@ -42,7 +42,7 @@
 <!-- PATCHES_START -->
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |---|---|---|
-| **Clipboard history (Gboard)** | Keeps clips up to 30 days or forever and shows up to 500 of them. Copied passwords are still deleted after 1 hour; pinned clips stay. |  |
+| **Clipboard history (Gboard)** | Keeps clips up to 30 days or forever, shows up to 500 and removes trackers from copied links. Copied passwords still go after 1 hour. |  |
 | **Incognito (Gboard)** | Keeps incognito on in the apps you pick, or in all apps: nothing typed there is learned or saved. Off to start. Voice typing is off in incognito. |  |
 | **Install next to the original (Gboard)** | Installs as a separate keyboard, "Gboard (Loki)", next to the Gboard that came with the phone. |  |
 | **Pixel features (Gboard)** | Grammar check, Scan Text, Writing Tools and Rambler voice typing, as on a Pixel. Gboard reports a Pixel 9 Pro to Google (a switch turns this off). |  |
