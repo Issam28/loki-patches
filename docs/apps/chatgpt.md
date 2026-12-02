@@ -20,7 +20,6 @@
 | 📋 **Copy answers as plain text (ChatGPT)** | Copy gives clean text without markdown marks; code is kept as is (off unless you pick it) |
 | 🌐 **Open links in your browser (ChatGPT)** | Links open in your browser app, not ChatGPT's in-app tab (off unless you pick it) |
 | 📝 **Export chats as Markdown (ChatGPT)** | **Export as Markdown** in every chat's ⋮ menu saves the chat as a `.md` file in Downloads/ChatGPT; Loki Patches → Chats → Share after export turns the Share sheet on or off |
-| 🔑 **GmsCore support (ChatGPT)** | Continue with Google and notifications through MicroG-RE, for phones without Google Play services (off unless you pick it) |
 
 ## How-to
 
@@ -35,7 +34,8 @@
 - Remove telemetry leaves feature settings, your subscription and identity checks working.
 - Your chats still go to OpenAI to be answered. To keep them out of training, turn off Settings → Data controls → Improve the model for everyone.
 - OpenAI shows ads only to some Free and Go accounts and countries, so you may not have seen any yet.
-- ChatGPT checks the app with Google Play Integrity at sign-in. Today OpenAI does not block patched copies; if it starts to, sign-in will stop working and nothing in the patch can change that.
+- **Google sign-in can't work in patched ChatGPT.** On **Continue with Google**, ChatGPT asks Google Play Integrity to confirm it is the official app, and Google checks the app's signing key. A patched app is always re-signed with a different key, so Google reports it as unofficial and OpenAI's server rejects the login. That check happens on Google's and OpenAI's servers, so no patch or MicroG can bypass it.
+- **Workaround:** sign in with email + password. If your account was made with Google, first add a password in the official app or on chatgpt.com: **Settings → Security and login → Password → Add**.
 - Built for arm64, armv7, x86 and x86_64.
 
 ## Patches
