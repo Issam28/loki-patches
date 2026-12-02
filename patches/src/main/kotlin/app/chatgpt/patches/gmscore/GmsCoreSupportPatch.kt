@@ -30,8 +30,8 @@ private fun Method.loads(string: String) = implementation?.instructions?.any {
 @Suppress("unused")
 val gmsCoreSupportPatch = appGmsCoreSupportPatch(
     name = "GmsCore support (ChatGPT)",
-    description = "Notifications work through MicroG-RE instead of Google Play services. MicroG-RE must be " +
-        "installed and signed in. Google sign-in can't work in patched ChatGPT; use email and password.",
+    description = "Notifications through MicroG-RE (installed and signed in) instead of Google Play services. " +
+        "Google sign-in can't work in patched ChatGPT; use email.",
     compatibility = COMPATIBILITY_CHATGPT,
     category = "Privacy",
 ) {

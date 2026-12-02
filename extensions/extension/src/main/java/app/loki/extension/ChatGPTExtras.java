@@ -170,8 +170,8 @@ public final class ChatGPTExtras {
             return false;
         }
         try {
-            LokiLog.note("chatgpt settings row opened (" + action.getClass().getName() + ")");
             Context context = appContext();
+            LokiLog.debug("chatgpt settings row opened (" + action.getClass().getName() + ")");
             if (context == null) {
                 LokiLog.note("chatgpt settings row: no application context");
                 return false;
