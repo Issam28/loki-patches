@@ -45,7 +45,7 @@ Every app with its highlights, the version it is built for, and which file to do
 for its features, patches and FAQ.
 
 <!-- APPS_START -->
-> **[v3.8.1](https://github.com/lokesh-sparrow/loki-patches/releases/tag/v3.8.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;**13** apps&nbsp;&nbsp;•&nbsp;&nbsp;**79** patches
+> **[v3.8.2](https://github.com/Issam28/loki-patches/releases/tag/v3.8.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;**13** apps&nbsp;&nbsp;•&nbsp;&nbsp;**79** patches
 
 ### Featured
 

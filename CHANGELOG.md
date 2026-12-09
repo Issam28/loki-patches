@@ -1,3 +1,10 @@
+## 3.8.2 (2026-12-09)
+
+### Fixes
+- **LinkedIn:** Eliminate SDUI scroll jank, hide promoted jobs in job search, and fix Sponsored InMail detection.
+
+**79 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).
+
 ## 3.8.1 (2026-12-06)
 
 ### Fixes
