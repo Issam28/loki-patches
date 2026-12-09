@@ -33,9 +33,7 @@ public final class LokiPatches {
             if (tabs == null || (!network && !jobs && !more)) return tabs;
             java.util.List<Object> kept = new java.util.ArrayList<>();
             for (Object tab : tabs) {
-                java.lang.reflect.Field f = tab.getClass().getDeclaredField("trackingControlName");
-                f.setAccessible(true);
-                Object name = f.get(tab);
+                Object name = Reflect.get(tab, "trackingControlName");
                 if (network && "nav_people".equals(name)) continue;
                 if (jobs && "nav_jobs".equals(name)) continue;
                 if (more && "nav_more".equals(name)) continue;

@@ -56,9 +56,15 @@ final class ProtoScanner {
     }
 
     static ProtoScanner scan(byte[] data) {
+        if (data == null) return new ProtoScanner();
+        return scan(data, 0, data.length);
+    }
+
+    static ProtoScanner scan(byte[] data, int from, int to) {
         ProtoScanner out = new ProtoScanner();
-        if (data == null) return out;
-        Node root = readMessage(data, 0, data.length, 0);
+        if (data == null || from < 0 || to > data.length || from >= to) return out;
+        ScanState state = new ScanState();
+        Node root = readMessage(data, from, to, 0, state);
         if (root != null) {
             out.strings.addAll(root.texts);
             out.images.addAll(root.pictures);
@@ -69,28 +75,107 @@ final class ProtoScanner {
     /** Whether one of the decoded strings is exactly one of {@code values}. */
     static boolean hasExactString(byte[] data, String... values) {
         if (data == null) return false;
-        List<String> found = scan(data).strings;
-        if (found.isEmpty()) return false;
+        return hasExactString(data, 0, data.length, values);
+    }
+
+    /**
+     * Whether one of the decoded strings in {@code data[from, to)} is exactly one of {@code values}.
+     * Cheap byte search runs first so payloads that do not contain any candidate never pay for a full decode.
+     */
+    static boolean hasExactString(byte[] data, int from, int to, String... values) {
+        if (data == null || values == null || values.length == 0) return false;
+        if (!containsAny(data, from, to, values)) return false;
+        return containsExactString(scan(data, from, to).strings, values);
+    }
+
+    /** Checks an already-decoded string list for any exact match in {@code values}. */
+    static boolean containsExactString(List<String> strings, String... values) {
+        if (strings == null || strings.isEmpty()) return false;
         for (String wanted : values) {
-            if (found.contains(wanted)) return true;
+            if (strings.contains(wanted)) return true;
+        }
+        return false;
+    }
+
+    /** Whether any of {@code values} appears as raw UTF-8 bytes in {@code data[from, to)}. */
+    static boolean containsAny(byte[] data, int from, int to, String... values) {
+        for (String wanted : values) {
+            if (containsText(data, from, to, wanted)) return true;
         }
         return false;
     }
 
     /**
-     * Plain byte search without decoding. Good enough for markers that cannot occur by accident,
-     * such as URNs, and much cheaper than a full scan.
+     * Plain byte search without decoding or allocating. Good enough for markers that cannot occur by
+     * accident, such as URNs, and much cheaper than a full scan.
      */
     static boolean containsAscii(byte[] data, String needle) {
         if (data == null) return false;
-        byte[] pattern = needle.getBytes(StandardCharsets.US_ASCII);
-        int lastStart = data.length - pattern.length;
-        for (int from = 0; from <= lastStart; from++) {
-            int k = 0;
-            while (k < pattern.length && data[from + k] == pattern[k]) k++;
-            if (k == pattern.length) return true;
+        return containsAscii(data, 0, data.length, needle);
+    }
+
+    /** Allocation-free ASCII byte search in {@code data[from, to)}. */
+    static boolean containsAscii(byte[] data, int from, int to, String needle) {
+        if (data == null || needle == null) return false;
+        int len = needle.length();
+        if (len == 0) return true;
+        int lastStart = to - len;
+        if (from < 0 || to > data.length || from > lastStart) return false;
+        byte first = (byte) needle.charAt(0);
+        for (int pos = from; pos <= lastStart; pos++) {
+            if (data[pos] != first) continue;
+            int k = 1;
+            while (k < len && data[pos + k] == (byte) needle.charAt(k)) k++;
+            if (k == len) return true;
         }
         return false;
+    }
+
+    /** Byte search for ASCII or UTF-8 text inside {@code data[from, to)}. */
+    private static boolean containsText(byte[] data, int from, int to, String needle) {
+        if (needle == null) return false;
+        for (int i = 0; i < needle.length(); i++) {
+            if (needle.charAt(i) >= 0x80) {
+                return containsBytes(data, from, to, needle.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return containsAscii(data, from, to, needle);
+    }
+
+    private static boolean containsBytes(byte[] data, int from, int to, byte[] pattern) {
+        int len = pattern.length;
+        if (len == 0) return true;
+        int lastStart = to - len;
+        if (from < 0 || to > data.length || from > lastStart) return false;
+        byte first = pattern[0];
+        for (int pos = from; pos <= lastStart; pos++) {
+            if (data[pos] != first) continue;
+            int k = 1;
+            while (k < len && data[pos + k] == pattern[k]) k++;
+            if (k == len) return true;
+        }
+        return false;
+    }
+
+    /** Reusable scratch state for one {@link #scan} call, avoiding per-message and per-string allocations. */
+    private static final class ScanState {
+        final int[] cursor = new int[1];
+        private CharsetDecoder utf8;
+
+        String decodeUtf8(byte[] b, int from, int to) {
+            if (utf8 == null) {
+                utf8 = StandardCharsets.UTF_8.newDecoder();
+                utf8.onMalformedInput(CodingErrorAction.REPORT);
+                utf8.onUnmappableCharacter(CodingErrorAction.REPORT);
+            } else {
+                utf8.reset();
+            }
+            try {
+                return utf8.decode(ByteBuffer.wrap(b, from, to - from)).toString();
+            } catch (CharacterCodingException notUtf8) {
+                return null;
+            }
+        }
     }
 
     /**
@@ -110,37 +195,43 @@ final class ProtoScanner {
      * Decodes b[from, to) as a message. Returns null as soon as anything does not fit the wire
      * format, so a wrong guess costs nothing but the attempt.
      */
-    private static Node readMessage(byte[] b, int from, int to, int depth) {
+    private static Node readMessage(byte[] b, int from, int to, int depth, ScanState state) {
         if (depth > DEPTH_LIMIT) return null;
         Node node = new Node();
-        int[] cursor = {from};
-        while (cursor[0] < to) {
+        int[] cursor = state.cursor;
+        int pos = from;
+        while (pos < to) {
+            cursor[0] = pos;
             long key = readVarint(b, cursor, to);
             if (cursor[0] < 0) return null;
+            pos = cursor[0];
             int number = (int) (key >>> 3);
             if (number <= 0) return null;
             int wireType = (int) key & 7;
             if (wireType == 0) {
+                cursor[0] = pos;
                 long value = readVarint(b, cursor, to);
                 if (cursor[0] < 0) return null;
+                pos = cursor[0];
                 if (number == 1) node.numberOne = value;
             } else if (wireType == 1) {
-                cursor[0] += 8;
+                pos += 8;
             } else if (wireType == 5) {
-                cursor[0] += 4;
+                pos += 4;
             } else if (wireType == 2) {
+                cursor[0] = pos;
                 long size = readVarint(b, cursor, to);
                 if (cursor[0] < 0) return null;
                 int start = cursor[0];
                 if (size < 0 || size > to - start) return null;
                 int stop = start + (int) size;
-                readValue(b, start, stop, depth, number, node);
-                cursor[0] = stop;
+                readValue(b, start, stop, depth, number, node, state);
+                pos = stop;
             } else {
                 // Groups (3/4) never show up in these payloads, and 6/7 are not valid at all.
                 return null;
             }
-            if (cursor[0] > to) return null;
+            if (pos > to) return null;
         }
         ImageRef image = imageOf(node);
         if (image != null) node.pictures.add(image);
@@ -148,21 +239,21 @@ final class ProtoScanner {
     }
 
     /** Handles one length-delimited value b[start, stop) of field {@code number} of {@code node}. */
-    private static void readValue(byte[] b, int start, int stop, int depth, int number, Node node) {
-        String text = cleanText(b, start, stop);
+    private static void readValue(byte[] b, int start, int stop, int depth, int number, Node node, ScanState state) {
+        String text = cleanText(b, start, stop, state);
         if (text != null) {
             node.texts.add(text);
             if (number == 1) node.textOne = text;
             else if (number == 3) node.textThree = text;
             return;
         }
-        Node inner = readMessage(b, start, stop, depth + 1);
+        Node inner = readMessage(b, start, stop, depth + 1, state);
         // Some embedded messages carry one leading 0x00 byte; retry without it.
         if (inner == null && stop - start >= 2 && b[start] == 0) {
-            inner = readMessage(b, start + 1, stop, depth + 1);
+            inner = readMessage(b, start + 1, stop, depth + 1, state);
         }
         if (inner == null) {
-            salvage(b, start, stop, node.texts);
+            salvage(b, start, stop, node.texts, state);
             return;
         }
         node.texts.addAll(inner.texts);
@@ -175,9 +266,9 @@ final class ProtoScanner {
      * Looks for single-byte length-delimited tags followed by a length whose bytes are exactly a
      * printable string; the length prefix gives the exact string boundaries.
      */
-    private static void salvage(byte[] b, int from, int to, List<String> sink) {
+    private static void salvage(byte[] b, int from, int to, List<String> sink, ScanState state) {
         int at = from;
-        int[] cursor = new int[1];
+        int[] cursor = state.cursor;
         while (at < to - 2) {
             int lead = b[at] & 0xff;
             String hit = null;
@@ -187,7 +278,7 @@ final class ProtoScanner {
                 long size = readVarint(b, cursor, to);
                 if (cursor[0] >= 0 && size >= SALVAGE_MIN_LENGTH && size <= to - (long) cursor[0]) {
                     int textEnd = cursor[0] + (int) size;
-                    hit = cleanText(b, cursor[0], textEnd);
+                    hit = cleanText(b, cursor[0], textEnd, state);
                     next = textEnd;
                 }
             }
@@ -250,24 +341,17 @@ final class ProtoScanner {
      * starts with tag 0x0A, a newline, and would otherwise pass for text. The values we want are
      * URLs and short labels, so nothing is lost.
      */
-    private static String cleanText(byte[] b, int from, int to) {
+    private static String cleanText(byte[] b, int from, int to, ScanState state) {
         if (to <= from) return null;
+        boolean ascii = true;
         for (int i = from; i < to; i++) {
             int unsigned = b[i] & 0xff;
             if (unsigned < 0x20 || unsigned == 0x7f) return null;
+            if (unsigned >= 0x80) ascii = false;
         }
-        try {
-            return strictUtf8().decode(ByteBuffer.wrap(b, from, to - from)).toString();
-        } catch (CharacterCodingException notUtf8) {
-            return null;
+        if (ascii) {
+            return new String(b, from, to - from, StandardCharsets.ISO_8859_1);
         }
-    }
-
-    /** A decoder that fails on malformed input instead of substituting U+FFFD. */
-    private static CharsetDecoder strictUtf8() {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
-        decoder.onMalformedInput(CodingErrorAction.REPORT);
-        decoder.onUnmappableCharacter(CodingErrorAction.REPORT);
-        return decoder;
+        return state.decodeUtf8(b, from, to);
     }
 }

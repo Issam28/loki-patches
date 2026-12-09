@@ -86,7 +86,10 @@ public final class Settings {
     static final String[] DOWNLOAD_BASE_DIRS = {"Download", "Pictures", "Movies", "DCIM"};
     static final String DEFAULT_DOWNLOAD_FOLDER = "LinkedIn";
 
-    private static SharedPreferences prefs;
+    private static volatile SharedPreferences prefs;
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object> CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object ABSENT = new Object();
 
     private Settings() {
     }
@@ -493,6 +496,7 @@ public final class Settings {
             }
         }
         editor.apply();
+        CACHE.clear();
         return written;
     }
 
@@ -504,6 +508,7 @@ public final class Settings {
         SharedPreferences.Editor editor = current.edit().clear();
         if (seen != null) editor.putString(LAST_SEEN_VERSION, seen);
         editor.apply();
+        CACHE.clear();
     }
 
     // endregion
@@ -525,31 +530,57 @@ public final class Settings {
     }
 
     static boolean get(String key, boolean fallback) {
+        Object cached = CACHE.get(key);
+        if (cached instanceof Boolean) return ((Boolean) cached).booleanValue();
+        if (cached == ABSENT) return fallback;
         SharedPreferences store = prefs();
-        return store == null ? fallback : store.getBoolean(key, fallback);
+        if (store == null) return fallback;
+        if (!store.contains(key)) {
+            CACHE.put(key, ABSENT);
+            return fallback;
+        }
+        boolean value = store.getBoolean(key, fallback);
+        CACHE.put(key, Boolean.valueOf(value));
+        return value;
     }
 
     static void set(String key, boolean value) {
         SharedPreferences store = prefs();
         if (store != null) store.edit().putBoolean(key, value).apply();
+        CACHE.put(key, Boolean.valueOf(value));
     }
 
     static String getString(String key, String fallback) {
+        Object cached = CACHE.get(key);
+        if (cached instanceof String) return (String) cached;
+        if (cached == ABSENT) return fallback;
         SharedPreferences store = prefs();
-        return store == null ? fallback : store.getString(key, fallback);
+        if (store == null) return fallback;
+        if (!store.contains(key)) {
+            CACHE.put(key, ABSENT);
+            return fallback;
+        }
+        String value = store.getString(key, fallback);
+        CACHE.put(key, value == null ? ABSENT : value);
+        return value;
     }
 
     static void setString(String key, String value) {
         SharedPreferences store = prefs();
         if (store != null) store.edit().putString(key, value).apply();
+        CACHE.put(key, value == null ? ABSENT : value);
     }
 
     static SharedPreferences prefs() {
-        if (prefs == null) {
+        SharedPreferences store = prefs;
+        if (store == null) {
             Context context = context();
-            if (context != null) prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (context != null) {
+                store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                prefs = store;
+            }
         }
-        return prefs;
+        return store;
     }
 
     // endregion

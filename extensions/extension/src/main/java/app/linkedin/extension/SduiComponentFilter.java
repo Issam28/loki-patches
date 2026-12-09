@@ -5,6 +5,8 @@
 
 package app.linkedin.extension;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
@@ -58,6 +60,37 @@ public final class SduiComponentFilter {
     /** Largest component already outlined per viewer screen, so each screen's root lands in the report once. */
     private static final Map<String, Integer> outlinedSizes = new ConcurrentHashMap<>();
 
+    // Cached reflection handles for the hot SDUI Component path: resolved once per class so
+    // ComponentTransformer.doTransform pays neither String concatenation nor map lookups per component.
+    private static volatile Class<?> componentClass;
+    private static volatile Method mHasViewTracking;
+    private static volatile Method mGetViewTracking;
+    private static volatile Method mGetObservabilityViewName;
+    private static volatile Method mHasCompactData;
+    private static volatile Method mGetCompactData;
+    private static volatile Method mGetSerializedSize;
+    private static volatile Method mToByteArray;
+
+    private static volatile Class<?> trackingClass;
+    private static volatile Method mGetViewName;
+    private static volatile Method mGetEntityUrn;
+    private static volatile Method mGetMetadataList;
+
+    private static volatile Class<?> metadataClass;
+    private static volatile Method mHasSponsoredData;
+
+    private static volatile Class<?> compactAnyClass;
+    private static volatile Method mGetPayload;
+
+    private static volatile boolean byteStringResolved;
+    private static volatile Method mByteStringSize;
+    private static volatile Method mByteStringToByteArray;
+    private static volatile Class<?> literalByteStringClass;
+    private static volatile Field fLiteralBytes;
+    private static volatile Class<?> boundedByteStringClass;
+    private static volatile Field fBoundedOffset;
+    private static volatile Field fBoundedLength;
+
     private SduiComponentFilter() {
     }
 
@@ -68,30 +101,36 @@ public final class SduiComponentFilter {
      * post's ⋯ menu, and the media viewers' tap to hide.
      */
     public static Object rewrite(Object component) {
-        if (Settings.viewerTapToHide()) {
+        boolean tapToHide = Settings.viewerTapToHide();
+        boolean postMenu = Settings.postMenu();
+        if (!tapToHide && !postMenu) return component;
+        if (tapToHide) {
             try {
                 Facts facts = new Facts(component);
-                component = ViewerChrome.rewrite(component, facts.name, facts.screen, facts.bytes());
+                component = ViewerChrome.rewrite(component, facts.name, facts.screen(), facts.bytes());
             } catch (Throwable t) {
                 Diagnostics.error("viewer rewrite failed", t);
             }
         }
-        if (!Settings.postMenu()) return component;
+        if (!postMenu) return component;
         // The menu works on the component the viewer rewrite just returned, not on the original one.
         return PostMenu.inject(component, payloadOf(component));
     }
 
     /** The serialized component, or null when LinkedIn's model cannot produce one. */
     private static byte[] payloadOf(Object component) {
-        Object value = Proto.call(component, "toByteArray");
+        if (component == null) return null;
+        ensureComponentMethods(component.getClass());
+        Object value = invoke(mToByteArray, component);
         return value instanceof byte[] ? (byte[]) value : null;
     }
 
     /** True when the component must not be drawn. Never throws: a payload it cannot read stays visible. */
     public static boolean shouldHide(Object component) {
+        if (component == null) return false;
         try {
             Facts facts = new Facts(component);
-            reportWhatWasSeen(facts);
+            if (Settings.debug()) reportWhatWasSeen(facts);
             String reason = whyHide(facts);
             if (reason == null) return false;
             Settings.debugLog("hide " + reason);
@@ -110,23 +149,27 @@ public final class SduiComponentFilter {
     private static String whyHide(Facts facts) {
         String name = facts.name;
 
-        if (Settings.hideAi() && isAssistantCard(name)) return "ai: " + name;
-        // The More page has its own switch for its "Puzzle games" row, so Hide games leaves that page alone.
-        boolean onMorePage = facts.screen != null && facts.screen.contains("flagshipnav.more");
-        if (Settings.hideGames() && !onMorePage && isGameCard(name)) return "games: " + name;
-        // The heading over the game cards has no view name at all, so only its text can identify it.
-        if (Settings.hideGames() && !onMorePage && name.isEmpty() && isPuzzleHeading(facts.bytes())) return "games heading";
+        if (!name.isEmpty()) {
+            if (Settings.hideAi() && isAssistantCard(name)) return "ai: " + name;
+            if (Settings.hideGames() && isGameCard(name) && !facts.onMorePage()) return "games: " + name;
 
-        ExactRule exact = EXACT.get(name);
-        if (exact != null) return exact.apply(facts);
+            ExactRule exact = EXACT.get(name);
+            if (exact != null) return exact.apply(facts);
 
-        // Premium upsell cards carry the word in their name, except where the same parts wrap real content.
-        if (Settings.hidePremium() && name.contains("upsell") && !isViewerListWrapper(name)) {
-            return "premium upsell: " + name;
+            // Premium upsell cards carry the word in their name, except where the same parts wrap real content.
+            if (Settings.hidePremium() && name.contains("upsell") && !isViewerListWrapper(name)) {
+                return "premium upsell: " + name;
+            }
+        } else if (Settings.hideGames() && isPuzzleHeading(facts) && !facts.onMorePage()) {
+            // The heading over the game cards has no view name at all, so only its text can identify it.
+            return "games heading";
         }
 
-        if (isMediaScreen(facts.screen)) {
-            offerMedia(facts.scan(), facts.screen, facts.screen.startsWith(PROFILE_MEDIA_SCREENS));
+        if (Settings.downloadMedia()) {
+            String screen = facts.screen();
+            if (isMediaScreen(screen)) {
+                offerMedia(facts.scan(), screen, screen.startsWith(PROFILE_MEDIA_SCREENS));
+            }
         }
         return null;
     }
@@ -147,7 +190,10 @@ public final class SduiComponentFilter {
             if (Settings.postMenu()) PostMenu.remember(facts.bytes());
             return hideFeedUpdate(facts);
         });
-        EXACT.put("job-card", facts -> hidePromotedJob(facts.bytes()));
+        EXACT.put("job-card", facts -> hidePromotedJob(facts));
+        EXACT.put("job-search-job-card", facts -> hidePromotedJob(facts));
+        EXACT.put("job-carousel-card", facts -> hidePromotedJob(facts));
+        EXACT.put("recommended-jobs-carousel-card", facts -> hidePromotedJob(facts));
         // The rows of the More page. Each carries its own view name, so one can go without the others.
         EXACT.put("nav-more-games", facts -> flag(Settings.hideMoreRow(Settings.HIDE_MORE_GAMES), "more: puzzle games"));
         EXACT.put("nav-more-grow", facts -> flag(Settings.hideMoreRow(Settings.HIDE_MORE_DASHBOARD), "more: dashboard"));
@@ -164,7 +210,7 @@ public final class SduiComponentFilter {
         EXACT.put("feed-see-translation", facts -> flag(Settings.hideTranslation(), "see translation"));
         // "Suggested for you" on a profile; only the variant carrying a Premium upsell is worth hiding.
         EXACT.put("profile-card-promo", facts -> flag(Settings.hidePremium()
-                && ProtoScanner.containsAscii(facts.bytes(), "premium-upsell-card"), "profile promo"));
+                && facts.payloadContainsAscii("premium-upsell-card"), "profile promo"));
     }
 
     /** [reason] when [hide], so a rule reads as one expression and only logs what it actually does. */
@@ -182,6 +228,11 @@ public final class SduiComponentFilter {
      */
     private static String hideFeedUpdate(Facts facts) {
         boolean ads = Settings.hideAds();
+        if (ads && (hasSponsoredMetadata(facts.tracking)
+                || facts.entityUrnContains("urn:li:sponsoredContentV2:"))) {
+            return "sponsored feed update";
+        }
+
         boolean suggested = Settings.hideSuggested();
         boolean celebrations = Settings.hideCelebrations();
         boolean jobs = Settings.hideFeedJobs();
@@ -196,54 +247,53 @@ public final class SduiComponentFilter {
             return null;
         }
 
-        byte[] bytes = facts.bytes();
-        if (shortLinks && ProtoScanner.containsAscii(bytes, ShortLinkResolver.PREFIX)) {
+        if (shortLinks && facts.payloadContainsAscii(ShortLinkResolver.PREFIX)) {
             // Resolving happens on tap, but the payload is the only place the short links are visible at all.
-            for (String text : ProtoScanner.scan(bytes).strings) {
+            for (String text : facts.scan().strings) {
                 if (text.contains(ShortLinkResolver.PREFIX)) OpenLinksDirectlyPatch.prefetchShortLinks(text);
             }
         }
-        if (ads && (hasSponsoredMetadata(facts.tracking)
-                || ProtoScanner.containsAscii(bytes, "urn:li:sponsoredContentV2:"))) {
+        if (ads && facts.payloadContainsAscii("urn:li:sponsoredContentV2:")) {
             return "sponsored feed update";
         }
-        if (celebrations && ProtoScanner.containsAscii(bytes, "feed-celebrations-update-detail")) {
+        if (celebrations && facts.payloadContainsAscii("feed-celebrations-update-detail")) {
             return "celebration post";
         }
-        if (jobs && ProtoScanner.containsAscii(bytes, "feed-job-card-entity")) {
+        if (jobs && facts.payloadContainsAscii("feed-job-card-entity")) {
             return "job post";
         }
-        if (reposts && ProtoScanner.containsAscii(bytes, "feed-original-share-description")) {
+        if (reposts && facts.payloadContainsAscii("feed-original-share-description")) {
             return "repost";
         }
-        if (videos && ProtoScanner.containsAscii(bytes, "large-single-video-view")) {
+        if (videos && facts.payloadContainsAscii("large-single-video-view")) {
             return "video post";
         }
-        boolean module = (recommendations || activity) && isFollowModule(bytes);
+        boolean module = (recommendations || activity) && isFollowModule(facts);
         if (recommendations && module) {
             return "recommended for you";
         }
-        if (activity && !module && isActivityPost(bytes)) {
+        if (activity && !module && isActivityPost(facts)) {
             return "post from someone's activity";
         }
         if (muted != null) {
-            for (String text : ProtoScanner.scan(bytes).strings) {
+            for (String text : facts.scan().strings) {
                 Matcher match = muted.matcher(text);
                 if (match.find()) return "muted word: " + match.group();
             }
         }
         // The header label is a string field of its own, so it is matched whole: a post that merely talks
         // about something suggested has to stay.
-        if (suggested && ProtoScanner.hasExactString(bytes, "Suggested", "Disarankan")) {
+        if (suggested && facts.hasExactString("Suggested", "Disarankan", "Sugg\u00e9r\u00e9")) {
             return "suggested post";
         }
         return null;
     }
 
-    /** A job card is promoted when the header is exactly the promoted label, not when the text mentions it. */
-    private static String hidePromotedJob(byte[] bytes) {
+    /** A job card is promoted when tracking marks it sponsored or the card carries the promoted label. */
+    private static String hidePromotedJob(Facts facts) {
         if (!Settings.hidePromotedJobs()) return null;
-        return flag(ProtoScanner.hasExactString(bytes, "Promoted", "Dipromosikan"), "promoted job");
+        if (hasSponsoredMetadata(facts.tracking)) return "promoted job";
+        return flag(facts.hasExactString("Promoted", "Dipromosikan", "Sponsoris\u00e9", "Promu"), "promoted job");
     }
 
     // endregion
@@ -252,8 +302,13 @@ public final class SduiComponentFilter {
 
     /** Assistant and prompt cards, marked by a whole word of the view name (feed-ai-prompt, genai-...). */
     private static boolean isAssistantCard(String name) {
-        for (String part : name.split("[-_.]")) {
-            if (AI_WORDS.contains(part)) return true;
+        int start = 0;
+        int len = name.length();
+        for (int i = 0; i <= len; i++) {
+            if (i == len || name.charAt(i) == '-' || name.charAt(i) == '_' || name.charAt(i) == '.') {
+                if (i > start && AI_WORDS.contains(name.substring(start, i))) return true;
+                start = i + 1;
+            }
         }
         return false;
     }
@@ -269,9 +324,12 @@ public final class SduiComponentFilter {
     /**
      * The heading above the game cards ("Today's puzzles" in search, "Wind down with a puzzle" on My
      * Network) is a small text part with no view name, so it is recognised by the word in its payload.
+     * Size is checked before touching any bytes so container components are skipped without serializing.
      */
-    private static boolean isPuzzleHeading(byte[] bytes) {
-        return bytes != null && bytes.length < 4000 && ProtoScanner.containsAscii(bytes, "puzzle");
+    private static boolean isPuzzleHeading(Facts facts) {
+        int size = facts.payloadSize();
+        if (size < 6 || size >= 4000) return false;
+        return facts.payloadContainsAscii("puzzle");
     }
 
     /**
@@ -279,14 +337,14 @@ public final class SduiComponentFilter {
      * action with a follow action and two or more authors, and has no commentary of its own, while a normal
      * post has exactly one author.
      */
-    private static boolean isFollowModule(byte[] bytes) {
-        if (!ProtoScanner.containsAscii(bytes, "feed-call-to-action")
-                || !ProtoScanner.containsAscii(bytes, "edge-creation-follow-action")
-                || ProtoScanner.containsAscii(bytes, "feed-commentary")) {
+    private static boolean isFollowModule(Facts facts) {
+        if (!facts.payloadContainsAscii("feed-call-to-action")
+                || !facts.payloadContainsAscii("edge-creation-follow-action")
+                || facts.payloadContainsAscii("feed-commentary")) {
             return false;
         }
         int authors = 0;
-        for (String text : ProtoScanner.scan(bytes).strings) {
+        for (String text : facts.scan().strings) {
             if (text.equals("feed-actor") && ++authors >= 2) return true;
         }
         return false;
@@ -297,9 +355,9 @@ public final class SduiComponentFilter {
      * links to that person's, company's or school's page. The header comes first in the payload, so a page
      * action between the header and the author belongs to it. Structural, therefore language independent.
      */
-    private static boolean isActivityPost(byte[] bytes) {
-        if (!ProtoScanner.containsAscii(bytes, "feed-header")) return false;
-        List<String> strings = ProtoScanner.scan(bytes).strings;
+    private static boolean isActivityPost(Facts facts) {
+        if (!facts.payloadContainsAscii("feed-header")) return false;
+        List<String> strings = facts.scan().strings;
         int header = strings.indexOf("feed-header");
         int author = strings.indexOf("feed-actor");
         if (header < 0 || author < header) return false;
@@ -320,10 +378,16 @@ public final class SduiComponentFilter {
 
     /** viewTracking.metadata[] holds a TrackingMetadata with sponsoredData on promoted content. */
     private static boolean hasSponsoredMetadata(Object tracking) {
-        Object metadata = Proto.call(tracking, "getMetadataList");
+        if (tracking == null) return false;
+        ensureTrackingMethods(tracking.getClass());
+        Object metadata = invoke(mGetMetadataList, tracking);
         if (!(metadata instanceof List)) return false;
-        for (Object item : (List<?>) metadata) {
-            if (Proto.is(item, "hasSponsoredData")) return true;
+        List<?> list = (List<?>) metadata;
+        for (int i = 0; i < list.size(); i++) {
+            Object item = list.get(i);
+            if (item == null) continue;
+            ensureMetadataMethods(item.getClass());
+            if (Boolean.TRUE.equals(invoke(mHasSponsoredData, item))) return true;
         }
         return false;
     }
@@ -401,7 +465,7 @@ public final class SduiComponentFilter {
         if (!(resumed.endsWith(".VideoViewer") || resumed.endsWith(".DocumentViewer"))) return;
         byte[] bytes = facts.bytes();
         if (bytes == null) return;
-        String key = shortName(resumed) + "/" + shortName(facts.screen);
+        String key = shortName(resumed) + "/" + shortName(facts.screen());
         Integer biggest = outlinedSizes.get(key);
         if (biggest != null && biggest >= bytes.length) return;
         outlinedSizes.put(key, bytes.length);
@@ -501,34 +565,248 @@ public final class SduiComponentFilter {
 
     // endregion
 
-    /** A component under inspection: its names, plus the payload read only once a rule actually needs it. */
+    private static void ensureComponentMethods(Class<?> type) {
+        if (componentClass == type) return;
+        mHasViewTracking = findMethod(type, "hasViewTracking");
+        mGetViewTracking = findMethod(type, "getViewTracking");
+        mGetObservabilityViewName = findMethod(type, "getObservabilityViewName");
+        mHasCompactData = findMethod(type, "hasCompactData");
+        mGetCompactData = findMethod(type, "getCompactData");
+        mGetSerializedSize = findMethod(type, "getSerializedSize");
+        mToByteArray = findMethod(type, "toByteArray");
+        componentClass = type;
+    }
+
+    private static void ensureTrackingMethods(Class<?> type) {
+        if (trackingClass == type) return;
+        mGetViewName = findMethod(type, "getViewName");
+        mGetEntityUrn = findMethod(type, "getEntityUrn");
+        mGetMetadataList = findMethod(type, "getMetadataList");
+        trackingClass = type;
+    }
+
+    private static void ensureMetadataMethods(Class<?> type) {
+        if (metadataClass == type) return;
+        mHasSponsoredData = findMethod(type, "hasSponsoredData");
+        metadataClass = type;
+    }
+
+    private static void ensureCompactAnyMethods(Class<?> type) {
+        if (compactAnyClass == type) return;
+        mGetPayload = findMethod(type, "getPayload");
+        compactAnyClass = type;
+    }
+
+    private static void ensureByteStringAccess(Class<?> type) {
+        if (byteStringResolved) return;
+        Class<?> base = type;
+        while (base != null && !base.getName().equals("com.google.protobuf.ByteString")) {
+            base = base.getSuperclass();
+        }
+        Class<?> methodOwner = base != null ? base : type;
+        mByteStringSize = findMethod(methodOwner, "size");
+        mByteStringToByteArray = findMethod(methodOwner, "toByteArray");
+        try {
+            ClassLoader loader = type.getClassLoader();
+            Class<?> lit = Class.forName("com.google.protobuf.ByteString$LiteralByteString", false, loader);
+            Field bytesField = lit.getDeclaredField("bytes");
+            bytesField.setAccessible(true);
+            fLiteralBytes = bytesField;
+            literalByteStringClass = lit;
+            try {
+                Class<?> bounded = Class.forName("com.google.protobuf.ByteString$BoundedByteString", false, loader);
+                Field off = bounded.getDeclaredField("bytesOffset");
+                Field len = bounded.getDeclaredField("bytesLength");
+                off.setAccessible(true);
+                len.setAccessible(true);
+                fBoundedOffset = off;
+                fBoundedLength = len;
+                boundedByteStringClass = bounded;
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable ignored) {
+        }
+        byteStringResolved = true;
+    }
+
+    private static Method findMethod(Class<?> type, String name) {
+        try {
+            return type.getMethod(name);
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
+    }
+
+    private static Object invoke(Method method, Object target) {
+        if (method == null || target == null) return null;
+        try {
+            return method.invoke(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** A component under inspection: its names, plus the payload read zero-copy only when a rule needs it. */
     private static final class Facts {
         final Object component;
         final Object tracking;
         final String name;
-        final String screen;
-        private byte[] bytes;
-        private boolean decoded;
+        private String screen;
+        private byte[] fullBytes;
+        private boolean fullDecoded;
+        private Object compactPayload;
+        private boolean compactPayloadResolved;
+        private byte[] payloadBytes;
+        private int payloadFrom;
+        private int payloadTo;
+        private boolean payloadResolved;
         private ProtoScanner scan;
 
         Facts(Object component) {
             this.component = component;
-            this.tracking = Proto.is(component, "hasViewTracking") ? Proto.call(component, "getViewTracking") : null;
-            this.name = Proto.string(tracking, "getViewName");
-            this.screen = Proto.string(component, "getObservabilityViewName");
+            ensureComponentMethods(component.getClass());
+            if (Boolean.TRUE.equals(invoke(mHasViewTracking, component))) {
+                this.tracking = invoke(mGetViewTracking, component);
+            } else {
+                this.tracking = null;
+            }
+            if (this.tracking != null) {
+                ensureTrackingMethods(this.tracking.getClass());
+                Object viewName = invoke(mGetViewName, this.tracking);
+                this.name = viewName instanceof String ? (String) viewName : "";
+            } else {
+                this.name = "";
+            }
+        }
+
+        String screen() {
+            if (screen == null) {
+                Object value = invoke(mGetObservabilityViewName, component);
+                screen = value instanceof String ? (String) value : "";
+            }
+            return screen;
+        }
+
+        boolean onMorePage() {
+            return screen().contains("flagshipnav.more");
+        }
+
+        boolean entityUrnContains(String needle) {
+            if (tracking == null) return false;
+            Object urn = invoke(mGetEntityUrn, tracking);
+            return urn instanceof String && ((String) urn).contains(needle);
+        }
+
+        /** CompactAny payload ByteString, or null when absent/empty. */
+        private Object compactPayload() {
+            if (!compactPayloadResolved) {
+                compactPayloadResolved = true;
+                if (Boolean.TRUE.equals(invoke(mHasCompactData, component))) {
+                    Object compact = invoke(mGetCompactData, component);
+                    if (compact != null) {
+                        ensureCompactAnyMethods(compact.getClass());
+                        compactPayload = invoke(mGetPayload, compact);
+                    }
+                }
+            }
+            return compactPayload;
+        }
+
+        /** Byte length of the component payload without serializing the component tree. */
+        int payloadSize() {
+            Object payload = compactPayload();
+            if (payload != null) {
+                ensureByteStringAccess(payload.getClass());
+                Object size = invoke(mByteStringSize, payload);
+                if (size instanceof Integer) {
+                    int n = ((Integer) size).intValue();
+                    if (n > 0) return n;
+                }
+            }
+            Object serialized = invoke(mGetSerializedSize, component);
+            if (serialized instanceof Integer) return ((Integer) serialized).intValue();
+            byte[] b = bytes();
+            return b == null ? -1 : b.length;
+        }
+
+        /**
+         * Resolves the backing byte slice of {@code compactData.payload_} without copying when it is a
+         * protobuf-lite LiteralByteString or BoundedByteString, falling back to full component serialization.
+         */
+        private void resolvePayloadSlice() {
+            if (payloadResolved) return;
+            payloadResolved = true;
+            Object payload = compactPayload();
+            if (payload != null) {
+                ensureByteStringAccess(payload.getClass());
+                Class<?> cls = payload.getClass();
+                try {
+                    if (cls == literalByteStringClass && fLiteralBytes != null) {
+                        byte[] raw = (byte[]) fLiteralBytes.get(payload);
+                        if (raw != null && raw.length > 0) {
+                            payloadBytes = raw;
+                            payloadFrom = 0;
+                            payloadTo = raw.length;
+                            return;
+                        }
+                    } else if (cls == boundedByteStringClass && fLiteralBytes != null
+                            && fBoundedOffset != null && fBoundedLength != null) {
+                        byte[] raw = (byte[]) fLiteralBytes.get(payload);
+                        int off = fBoundedOffset.getInt(payload);
+                        int len = fBoundedLength.getInt(payload);
+                        if (raw != null && len > 0 && off >= 0 && off + len <= raw.length) {
+                            payloadBytes = raw;
+                            payloadFrom = off;
+                            payloadTo = off + len;
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                Object copied = invoke(mByteStringToByteArray, payload);
+                if (copied instanceof byte[] && ((byte[]) copied).length > 0) {
+                    payloadBytes = (byte[]) copied;
+                    payloadFrom = 0;
+                    payloadTo = payloadBytes.length;
+                    return;
+                }
+            }
+            byte[] full = bytes();
+            if (full != null) {
+                payloadBytes = full;
+                payloadFrom = 0;
+                payloadTo = full.length;
+            }
+        }
+
+        boolean payloadContainsAscii(String needle) {
+            resolvePayloadSlice();
+            return payloadBytes != null && ProtoScanner.containsAscii(payloadBytes, payloadFrom, payloadTo, needle);
+        }
+
+        boolean hasExactString(String... values) {
+            resolvePayloadSlice();
+            if (payloadBytes == null) return false;
+            if (!ProtoScanner.containsAny(payloadBytes, payloadFrom, payloadTo, values)) return false;
+            return ProtoScanner.containsExactString(scan().strings, values);
         }
 
         byte[] bytes() {
-            if (!decoded) {
-                bytes = payloadOf(component);
-                decoded = true;
+            if (!fullDecoded) {
+                fullBytes = payloadOf(component);
+                fullDecoded = true;
             }
-            return bytes;
+            return fullBytes;
         }
 
-        /** Everything the payload holds, strings and images alike. */
+        /** Everything the payload holds, strings and images alike. Cached once per component. */
         ProtoScanner scan() {
-            if (scan == null) scan = ProtoScanner.scan(bytes());
+            if (scan == null) {
+                resolvePayloadSlice();
+                scan = payloadBytes == null
+                        ? ProtoScanner.scan(null)
+                        : ProtoScanner.scan(payloadBytes, payloadFrom, payloadTo);
+            }
             return scan;
         }
     }

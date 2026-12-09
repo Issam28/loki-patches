@@ -24,7 +24,8 @@ public final class MessagingPatch {
     /** How far up the stack an automatic caller is looked for. */
     private static final int STACK_DEPTH = 12;
 
-    /** Cached Method for isSpInMail(MessageItem); a build without it simply never resolves one. */
+    /** Cached Method for legacy isSpInMail(MessageItem), attempted at most once when fields are absent. */
+    private static volatile boolean legacyInMailLookupDone;
     private static volatile Method sponsoredInMailCheck;
 
     /**
@@ -59,13 +60,28 @@ public final class MessagingPatch {
 
         Object latestMessage = Reflect.get(conversation, "latestMessage");
         if (latestMessage == null) return false;
+
+        // Mirrors MessageItemKt.isSpInMail() directly on the Pegasus model so R8 merging of the
+        // Kotlin helper class cannot break Sponsored InMail detection or spam ClassNotFoundException.
+        Object messageEntity = Reflect.get(latestMessage, "entityData");
+        Object renderContent = Reflect.get(messageEntity, "renderContent");
+        if (renderContent instanceof List) {
+            List<?> items = (List<?>) renderContent;
+            for (int i = 0; i < items.size(); i++) {
+                if (Reflect.get(items.get(i), "messageAdRenderContentValue") != null) return true;
+            }
+            return false;
+        }
+
         try {
             Method check = sponsoredInMailCheck;
-            if (check == null) {
+            if (check == null && !legacyInMailLookupDone) {
+                legacyInMailLookupDone = true;
                 Class<?> utils = Class.forName(MESSAGE_UTILS);
                 check = utils.getMethod("isSpInMail", latestMessage.getClass());
                 sponsoredInMailCheck = check;
             }
+            if (check == null) return false;
             Object result = check.invoke(null, latestMessage);
             return Boolean.TRUE.equals(result);
         } catch (Throwable unavailable) {
