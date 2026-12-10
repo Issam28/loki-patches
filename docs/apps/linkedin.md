@@ -3,7 +3,7 @@
 
 ![version](https://img.shields.io/badge/version-4.1.1280-2563eb?style=for-the-badge&labelColor=0d1117) ![patches](https://img.shields.io/badge/patches-25-14b8a6?style=for-the-badge&labelColor=0d1117) ![file](https://img.shields.io/badge/file-APK%20%28Android%2010%2B%29-0ea5e9?style=for-the-badge&labelColor=0d1117) ![menu](https://img.shields.io/badge/menu-Me%20panel-6e7681?style=for-the-badge&labelColor=0d1117)
 
-[← All apps](../../README.md#apps)&nbsp;&nbsp;•&nbsp;&nbsp;`com.linkedin.android`&nbsp;&nbsp;•&nbsp;&nbsp;[v3.8.2](https://github.com/Issam28/loki-patches/releases/tag/v3.8.2)
+[← All apps](../../README.md#apps)&nbsp;&nbsp;•&nbsp;&nbsp;`com.linkedin.android`&nbsp;&nbsp;•&nbsp;&nbsp;[v3.8.3](https://github.com/Issam28/loki-patches/releases/tag/v3.8.3)
 
 **🎯 Supported versions:** `4.1.1276` · `4.1.1280`
 <!-- HEADER_END -->
@@ -95,7 +95,7 @@ The colors are read when the app is patched, and a few older screens in LinkedIn
 |---|---|---|
 | **AMOLED black bars** | Makes the top and bottom bars, side menu and other app screens pure black, matching the feed. Needs Material You. |  |
 | **Anonymous profile viewing** | Optional and experimental: visit profiles without showing up in "Who viewed your profile". |  |
-| **Block tracking** | Adds a switch (off by default) that stops most of LinkedIn's analytics events from being sent. |  |
+| **Block tracking** | Adds a switch (off by default) that blocks LinkedIn analytics, gRPC tracking, telemetry, sensor metrics, and ad ID uploads. |  |
 | **Copy text** | Long press a post, comment or any other text to select and copy it in place, like on Reddit. |  |
 | **Dark app icon** | Black launcher icon with the white "in", instead of LinkedIn's blue. Chosen when patching: a launcher icon cannot switch with dark mode on its own. |  |
 | **Disable double-tap like** | A double tap on a post or a photo no longer likes it. |  |

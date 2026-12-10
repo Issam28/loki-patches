@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "3.8.2",
+  "version": "3.8.3",
   "patches": [
     {
       "name": "AMOLED black (Splitwise)",
@@ -306,7 +306,7 @@
     },
     {
       "name": "Block tracking",
-      "description": "Adds a switch (off by default) that stops most of LinkedIn's analytics events from being sent.",
+      "description": "Adds a switch (off by default) that blocks LinkedIn analytics, gRPC tracking, telemetry, sensor metrics, and ad ID uploads.",
       "default": true,
       "category": "Privacy",
       "dependencies": [

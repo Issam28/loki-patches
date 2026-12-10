@@ -1,3 +1,10 @@
+## 3.8.3 (2026-12-10)
+
+### Fixes
+- **LinkedIn:** Block gRPC/observability/sensor tracking, simplify Loki menu to toggles only, and optimize hot paths.
+
+**79 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).
+
 ## 3.8.2 (2026-12-09)
 
 ### Fixes
