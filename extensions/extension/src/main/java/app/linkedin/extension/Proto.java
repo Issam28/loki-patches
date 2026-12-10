@@ -6,8 +6,6 @@
 package app.linkedin.extension;
 
 import java.lang.reflect.Method;
-import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -18,8 +16,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * missing getter and a throwing getter the same: no value.
  */
 final class Proto {
-    /** "class#getter" to the method, or empty when this build has no such getter. */
-    private static final Map<String, Optional<Method>> GETTERS = new ConcurrentHashMap<>();
+    private static final Object MISSING = new Object();
+    /** Two-level cache keyed by class then getter name, avoiding per-call String allocations. */
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> GETTERS =
+            new ConcurrentHashMap<>();
 
     private Proto() {
     }
@@ -28,24 +28,33 @@ final class Proto {
     static Object call(Object message, String getter) {
         if (message == null) return null;
         Class<?> type = message.getClass();
-        String key = type.getName() + '#' + getter;
-        Optional<Method> handle = GETTERS.computeIfAbsent(key, ignored -> find(type, getter));
-        if (!handle.isPresent()) return null;
-        Method method = handle.get();
+        ConcurrentHashMap<String, Object> byName = GETTERS.get(type);
+        if (byName == null) {
+            ConcurrentHashMap<String, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, Object> existing = GETTERS.putIfAbsent(type, created);
+            byName = existing != null ? existing : created;
+        }
+        Object cached = byName.get(getter);
+        if (cached == null) {
+            Method found = find(type, getter);
+            cached = found != null ? found : MISSING;
+            Object raced = byName.putIfAbsent(getter, cached);
+            if (raced != null) cached = raced;
+        }
+        if (cached == MISSING) return null;
         try {
-            return method.invoke(message);
+            return ((Method) cached).invoke(message);
         } catch (Throwable unmappable) {
             // Generated getters do not throw, but a patched or newer build might.
             return null;
         }
     }
 
-    private static Optional<Method> find(Class<?> type, String getter) {
+    private static Method find(Class<?> type, String getter) {
         try {
-            Method method = type.getMethod(getter);
-            return Optional.of(method);
+            return type.getMethod(getter);
         } catch (NoSuchMethodException renamed) {
-            return Optional.empty();
+            return null;
         }
     }
 

@@ -80,11 +80,12 @@ public final class SduiMediaDownload {
     private static final Map<Object, List<MediaItem>> mediaByScreen = new WeakHashMap<>();
     /** The document (PDF or carousel) shown on a screen; the same button saves it as a PDF. */
     private static final Map<Object, DocumentPdf.Doc> documentByScreen = new WeakHashMap<>();
-    private static final ExecutorService thumbnailPool = Executors.newFixedThreadPool(FETCH_THREADS);
+    private static volatile ExecutorService thumbnailPool;
     private static final LruCache<String, Bitmap> thumbnailCache = new LruCache<>(CACHE_SIZE);
 
     private static Object currentFragment;
     private static boolean currentIsViewer;
+    private static boolean buttonAdded;
     private static volatile String currentScreen = "";
 
     /** Media that arrived before its screen resumed, and when it arrived. */
@@ -107,7 +108,7 @@ public final class SduiMediaDownload {
         try {
             SettingsShortcut.ensureRegistered();
             String id = screenOf(fragment);
-            Settings.debugLog("SduiFragment resumed screen=" + id);
+            if (Settings.debug()) Settings.debugLog("SduiFragment resumed screen=" + id);
             currentFragment = fragment;
             currentScreen = id;
             currentIsViewer = isViewerScreen(id);
@@ -117,7 +118,7 @@ public final class SduiMediaDownload {
             PremiumTakeover.onScreenResumed(host, fragment, id);
             WhatsNew.maybeShow(host);
             GmsCoreCheck.check(host);
-            removeButton(host, BUTTON_TAG);
+            if (buttonAdded) removeButton(host, BUTTON_TAG);
             if (!currentIsViewer || !Settings.downloadMedia()) return;
 
             if (waitingMedia != null && SystemClock.uptimeMillis() - waitingMediaAt < HANDOVER_WINDOW_MS) {
@@ -142,6 +143,7 @@ public final class SduiMediaDownload {
             if (currentFragment != fragment) return;
             currentFragment = null;
             currentIsViewer = false;
+            if (!buttonAdded) return;
             Activity host = activityOf(fragment);
             if (host == null) return;
             removeButton(host, BUTTON_TAG);
@@ -170,7 +172,7 @@ public final class SduiMediaDownload {
     /** Called by the component filter for every viewer payload, on whichever thread transforms it. */
     static void offer(ProtoScanner scan, String source, boolean profileScreen) {
         List<MediaItem> found = MediaItem.extract(scan, profileScreen);
-        Settings.debugLog("media payload from " + source + ": " + summary(found));
+        if (Settings.debug()) Settings.debugLog("media payload from " + source + ": " + summary(found));
         if (found.isEmpty()) return;
 
         mainThread.post(() -> {
@@ -204,7 +206,7 @@ public final class SduiMediaDownload {
         List<MediaItem> known = mediaByScreen.get(fragment);
         List<MediaItem> all = union(known, found);
         mediaByScreen.put(fragment, all);
-        Settings.debugLog("media attached: " + summary(all));
+        if (Settings.debug()) Settings.debugLog("media attached: " + summary(all));
     }
 
     /** Refreshes the button of a screen that just received media or a document. */
@@ -253,6 +255,7 @@ public final class SduiMediaDownload {
         if (floating == null) {
             floating = buildButton(host);
             root.addView(floating);
+            buttonAdded = true;
         }
         FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) floating.getLayoutParams();
         int top = px(host, documentByScreen.get(fragment) != null ? BUTTON_TOP_DOCUMENT : BUTTON_TOP);
@@ -278,6 +281,7 @@ public final class SduiMediaDownload {
         ViewGroup root = contentOf(host);
         View button = root == null ? null : root.findViewWithTag(tag);
         if (button != null) root.removeView(button);
+        if (BUTTON_TAG.equals(tag)) buttonAdded = false;
     }
 
     /**
@@ -445,7 +449,7 @@ public final class SduiMediaDownload {
         }
         // Rows are recycled, so a late fetch must not land on whatever row now sits in this view.
         view.setTag(address);
-        thumbnailPool.execute(() -> {
+        thumbnailExecutor().execute(() -> {
             Bitmap fetched = downloadBitmap(address);
             if (fetched == null) return;
             thumbnailCache.put(address, fetched);
@@ -453,6 +457,20 @@ public final class SduiMediaDownload {
                 if (address.equals(view.getTag())) view.setImageBitmap(fetched);
             });
         });
+    }
+
+    private static ExecutorService thumbnailExecutor() {
+        ExecutorService pool = thumbnailPool;
+        if (pool == null) {
+            synchronized (SduiMediaDownload.class) {
+                pool = thumbnailPool;
+                if (pool == null) {
+                    pool = Executors.newFixedThreadPool(FETCH_THREADS);
+                    thumbnailPool = pool;
+                }
+            }
+        }
+        return pool;
     }
 
     private static Bitmap downloadBitmap(String address) {

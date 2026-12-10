@@ -45,7 +45,7 @@ public final class MessagingPatch {
                 ordinary.add(conversation);
             }
             int hidden = conversations.size() - ordinary.size();
-            if (hidden > 0) Settings.debugLog("hide sponsored conversations: " + hidden);
+            if (hidden > 0 && Settings.debug()) Settings.debugLog("hide sponsored conversations: " + hidden);
             return ordinary;
         } catch (Throwable failure) {
             Diagnostics.error("filterSponsoredConversations failed", failure);

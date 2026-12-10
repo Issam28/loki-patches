@@ -129,11 +129,16 @@ public final class SduiComponentFilter {
     public static boolean shouldHide(Object component) {
         if (component == null) return false;
         try {
+            boolean debug = Settings.debug();
+            if (!debug && !Settings.hideGames() && !Settings.downloadMedia()) {
+                ensureComponentMethods(component.getClass());
+                if (!Boolean.TRUE.equals(invoke(mHasViewTracking, component))) return false;
+            }
             Facts facts = new Facts(component);
-            if (Settings.debug()) reportWhatWasSeen(facts);
+            if (debug) reportWhatWasSeen(facts);
             String reason = whyHide(facts);
             if (reason == null) return false;
-            Settings.debugLog("hide " + reason);
+            if (debug) Settings.debugLog("hide " + reason);
             return true;
         } catch (Throwable t) {
             Diagnostics.error("shouldHide failed", t);
@@ -219,7 +224,7 @@ public final class SduiComponentFilter {
     }
 
     private static String focusedCount(String name) {
-        return flag(Settings.focusMode(), "focus mode: " + name);
+        return Settings.focusMode() ? "focus mode: " + name : null;
     }
 
     /**

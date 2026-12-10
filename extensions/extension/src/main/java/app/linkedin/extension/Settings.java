@@ -90,6 +90,9 @@ public final class Settings {
     private static final java.util.concurrent.ConcurrentHashMap<String, Object> CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final Object ABSENT = new Object();
+    /** Fast primitive caches (-1 unset, 0 false, 1 true) for hot per-event / per-component flags. */
+    private static volatile int debugState = -1;
+    private static volatile int blockTrackingState = -1;
 
     private Settings() {
     }
@@ -409,7 +412,12 @@ public final class Settings {
 
     /** Off by default; it is the blunt option, so a user has to ask for it. */
     static boolean blockTracking() {
-        return includedAnd(isBlockTrackingIncluded(), BLOCK_TRACKING, false);
+        if (!isBlockTrackingIncluded()) return false;
+        int cached = blockTrackingState;
+        if (cached >= 0) return cached == 1;
+        boolean value = get(BLOCK_TRACKING, false);
+        blockTrackingState = value ? 1 : 0;
+        return value;
     }
 
     // endregion
@@ -497,6 +505,8 @@ public final class Settings {
         }
         editor.apply();
         CACHE.clear();
+        debugState = -1;
+        blockTrackingState = -1;
         return written;
     }
 
@@ -509,6 +519,8 @@ public final class Settings {
         if (seen != null) editor.putString(LAST_SEEN_VERSION, seen);
         editor.apply();
         CACHE.clear();
+        debugState = -1;
+        blockTrackingState = -1;
     }
 
     // endregion
@@ -521,7 +533,11 @@ public final class Settings {
     }
 
     static boolean debug() {
-        return get(DEBUG_LOGGING, false);
+        int cached = debugState;
+        if (cached >= 0) return cached == 1;
+        boolean value = get(DEBUG_LOGGING, false);
+        debugState = value ? 1 : 0;
+        return value;
     }
 
     /** Feature switch: only true when the patch is in this install and the user left the row on. */
@@ -548,6 +564,8 @@ public final class Settings {
         SharedPreferences store = prefs();
         if (store != null) store.edit().putBoolean(key, value).apply();
         CACHE.put(key, Boolean.valueOf(value));
+        if (DEBUG_LOGGING.equals(key)) debugState = value ? 1 : 0;
+        else if (BLOCK_TRACKING.equals(key)) blockTrackingState = value ? 1 : 0;
     }
 
     static String getString(String key, String fallback) {

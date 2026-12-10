@@ -162,6 +162,17 @@ public class SettingsActivity extends Activity {
             return this;
         }
 
+        Page liveSw(String pref, boolean fallback, String title, String note) {
+            return liveSw(pref, fallback, title, note, null);
+        }
+
+        Page liveSw(String pref, boolean fallback, String title, String note, Runnable afterwards) {
+            Row row = new Row(pref, fallback, title, note, null, null, afterwards, null);
+            row.restart = false;
+            rows.add(row);
+            return this;
+        }
+
         /** A line that shows current state; {@code open} may be null, and then the row only reads. */
         Page shown(String title, Live live, Runnable open, Check usable) {
             rows.add(new Row(null, false, title, null, live, open, null, usable));
@@ -204,14 +215,15 @@ public class SettingsActivity extends Activity {
             all.add(downloads());
             all.add(chat());
             all.add(privacy());
+            firstStandardPage = all.size();
         } else {
             HostPages.add(this, all);
+            firstStandardPage = all.size();
+            all.add(patchStatus());
+            all.add(backup());
+            all.add(diagnostics());
+            all.add(general());
         }
-        firstStandardPage = all.size();
-        all.add(patchStatus());
-        all.add(backup());
-        all.add(diagnostics());
-        all.add(general());
         // A page with no rows means none of its patches are in this install.
         List<Page> listed = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
@@ -227,18 +239,18 @@ public class SettingsActivity extends Activity {
     private Page ads() {
         Page page = new Page("Ads & promotions", IconDrawable.BLOCK);
         if (Settings.isHideAdsIncluded()) {
-            page.sw(Settings.HIDE_ADS, true, "Hide ads", "Ads disguised as posts in your feed (marked \"Promoted\").");
+            page.liveSw(Settings.HIDE_ADS, true, "Hide ads", "Ads disguised as posts in your feed (marked \"Promoted\").");
         }
         if (Settings.isHidePromotedJobsIncluded()) {
-            page.sw(Settings.HIDE_PROMOTED_JOBS, true, "Hide promoted jobs",
+            page.liveSw(Settings.HIDE_PROMOTED_JOBS, true, "Hide promoted jobs",
                     "Paid job listings marked \"Promoted\", in the Jobs tab and in search.");
         }
         if (Settings.isHideSuggestedIncluded()) {
-            page.sw(Settings.HIDE_SUGGESTED, true, "Hide suggested posts",
+            page.liveSw(Settings.HIDE_SUGGESTED, true, "Hide suggested posts",
                     "Posts LinkedIn pushes from people you don't follow (\"Suggested\").");
         }
         if (Settings.isHidePremiumIncluded()) {
-            page.sw(Settings.HIDE_PREMIUM, true, "Hide Premium upsells",
+            page.liveSw(Settings.HIDE_PREMIUM, true, "Hide Premium upsells",
                     "Premium and AI upsell cards on the feed, profiles, Jobs and the Me panel.");
         }
         return page;
@@ -247,33 +259,33 @@ public class SettingsActivity extends Activity {
     private Page feed() {
         Page page = new Page("Feed", IconDrawable.FEED);
         if (Settings.isDisableDoubleTapLikeIncluded()) {
-            page.sw(Settings.DISABLE_DOUBLE_TAP_LIKE, true, "Disable double-tap like",
+            page.liveSw(Settings.DISABLE_DOUBLE_TAP_LIKE, true, "Disable double-tap like",
                     "A double tap on a post or photo won't add a like.");
         }
         if (Settings.isExpandPostsIncluded()) {
-            page.sw(Settings.EXPAND_POSTS, false, "Expand posts",
+            page.liveSw(Settings.EXPAND_POSTS, false, "Expand posts",
                     "Long posts open already expanded, with no \"...more\" to tap. Takes effect on posts loaded after you turn it on.");
         }
         if (Settings.isCopyTextIncluded()) {
-            page.sw(Settings.COPY_TEXT, true, "Copy text",
+            page.liveSw(Settings.COPY_TEXT, true, "Copy text",
                     "Long press a post, comment, or any text to select and copy it, like on Reddit.");
-            page.sw(Settings.COPY_TEXT_LONG_SHEET, true, "Long posts in a sheet",
+            page.liveSw(Settings.COPY_TEXT_LONG_SHEET, true, "Long posts in a sheet",
                     "Long posts open in a scrollable sheet with the whole text. Off: selected in place like short text.");
         }
         if (Settings.isPostMenuIncluded()) {
-            page.sw(Settings.POST_MENU, true, "Post menu items",
+            page.liveSw(Settings.POST_MENU, true, "Post menu items",
                     "Copy text, Download photos and videos, and Save document as PDF in the ⋯ menu of posts.");
         }
         if (Settings.isSwipeFeedsIncluded()) {
-            page.sw(Settings.SWIPE_FEEDS, true, "Swipe between feeds",
+            page.liveSw(Settings.SWIPE_FEEDS, true, "Swipe between feeds",
                     "Swipe left for Network and right for For you, when the tabs are on screen.");
         }
         if (Settings.isViewerTapToHideIncluded()) {
-            page.sw(Settings.VIEWER_TAP_TO_HIDE, true, "Tap to hide in viewers",
+            page.liveSw(Settings.VIEWER_TAP_TO_HIDE, true, "Tap to hide in viewers",
                     "Tap a video or document in full screen to hide the caption and buttons, like photos.");
         }
         if (Settings.isKeepFeedIncluded()) {
-            page.sw(Settings.KEEP_FEED, true, "Keep feed on reopen",
+            page.liveSw(Settings.KEEP_FEED, true, "Keep feed on reopen",
                     "Stay where you were when you come back. Pull down or tap \"New posts\" for new posts.");
         }
         return page;
@@ -283,23 +295,22 @@ public class SettingsActivity extends Activity {
     private Page feedFiltersPage() {
         Page page = new Page("Feed filters", IconDrawable.FUNNEL);
         if (!Settings.isFeedFiltersIncluded()) return page;
-        page.sw(Settings.FOCUS_MODE, false, "Focus mode", "Hide the number of likes, comments and reposts.")
-                .sw(Settings.HIDE_CELEBRATIONS, false, "Hide celebration posts",
+        page.liveSw(Settings.FOCUS_MODE, false, "Focus mode", "Hide the number of likes, comments and reposts.")
+                .liveSw(Settings.HIDE_CELEBRATIONS, false, "Hide celebration posts",
                         "Updates such as work anniversaries and job changes.")
-                .sw(Settings.HIDE_FEED_JOBS, false, "Hide job cards in the feed", "Job suggestions mixed into your home feed.")
-                .sw(Settings.HIDE_REPOSTS, false, "Hide reposts", "Reshares of someone else's post.")
-                .sw(Settings.HIDE_ACTIVITY_POSTS, false, "Hide \"liked / commented by\" posts",
+                .liveSw(Settings.HIDE_FEED_JOBS, false, "Hide job cards in the feed", "Job suggestions mixed into your home feed.")
+                .liveSw(Settings.HIDE_REPOSTS, false, "Hide reposts", "Reshares of someone else's post.")
+                .liveSw(Settings.HIDE_ACTIVITY_POSTS, false, "Hide \"liked / commented by\" posts",
                         "Posts that appear only because a connection liked, commented or reacted.")
-                .sw(Settings.HIDE_RECOMMENDATIONS, false, "Hide \"Recommended for you\"",
+                .liveSw(Settings.HIDE_RECOMMENDATIONS, false, "Hide \"Recommended for you\"",
                         "\"People and pages to follow\" suggestions in the feed.")
-                .sw(Settings.HIDE_VIDEO_POSTS, false, "Hide video posts", "Any post with a video in it.")
-                .sw(Settings.HIDE_NEW_POSTS_PILL, false, "Hide the \"New posts\" pill",
+                .liveSw(Settings.HIDE_VIDEO_POSTS, false, "Hide video posts", "Any post with a video in it.")
+                .liveSw(Settings.HIDE_NEW_POSTS_PILL, false, "Hide the \"New posts\" pill",
                         "The button that pops up at the top of the feed when new posts arrive.")
-                .sw(Settings.HIDE_TRANSLATION, false, "Hide \"See translation\"",
+                .liveSw(Settings.HIDE_TRANSLATION, false, "Hide \"See translation\"",
                         "The translate option under posts written in another language.")
-                .sw(Settings.HIDE_AI, false, "Hide AI suggestions",
-                        "AI prompts, suggestions, and assistant cards. Experimental.")
-                .shown("Muted words", SettingsActivity::mutedWordsLine, this::editMutedWords, YES);
+                .liveSw(Settings.HIDE_AI, false, "Hide AI suggestions",
+                        "AI prompts, suggestions, and assistant cards. Experimental.");
         return page;
     }
 
@@ -315,9 +326,9 @@ public class SettingsActivity extends Activity {
 
     /** Bottom-bar tabs, the More page and the panels: where LinkedIn puts things, not what a post shows. */
     private Page navigationPage() {
-        Page page = new Page("Navigation & panels", IconDrawable.PHONE_NAV);
+        Page page = new Page("Navigation", IconDrawable.PHONE_NAV);
         if (Settings.isFeedFiltersIncluded()) {
-            page.sw(Settings.HIDE_GAMES, true, "Hide games everywhere",
+            page.liveSw(Settings.HIDE_GAMES, true, "Hide games everywhere",
                     "LinkedIn's daily puzzle games in the Me panel, search and feed.");
         }
         if (Settings.isHideTabsIncluded()) {
@@ -327,7 +338,7 @@ public class SettingsActivity extends Activity {
                     "Takes Jobs out of the bottom bar. Restart LinkedIn after changing it.");
             page.sw(Settings.HIDE_TAB_MORE, true, "Hide the More tab",
                     "Takes More out of the bottom bar, instead of a page that often shows \"Something went wrong\". "
-                            + "Restart LinkedIn after changing it.");
+                            + "Restart LinkedIn after changing it.", this::refresh);
             page.sw(Settings.HIDE_MORE_GAMES, false, "More page: Puzzle games row",
                     "Hides just this row. Only used when the More tab is shown. Restart LinkedIn after changing it.");
             page.sw(Settings.HIDE_MORE_DASHBOARD, false, "More page: Dashboard row",
@@ -363,31 +374,20 @@ public class SettingsActivity extends Activity {
     private Page downloads() {
         Page page = new Page("Download", IconDrawable.DOWNLOAD);
         if (!Settings.isDownloadMediaIncluded()) return page;
-        page.sw(Settings.DOWNLOAD_MEDIA, true, "Download button",
+        page.liveSw(Settings.DOWNLOAD_MEDIA, true, "Download button",
                 "Shown on photos, videos, profile photos and banners. Long press it to come back " +
                 "to this page.");
-        // Read-only summary of the two rows under it; follows them without being tapped.
-        page.shown("Save location", () -> Settings.downloadSplitByType()
-                ? f("Photos: %1$s\nVideos: %2$s", Downloads.location(false), Downloads.location(true))
-                : Downloads.location(false), null, YES);
-        page.shown("Main folder", () -> Settings.downloadSplitByType()
-                ? "Chosen for you (Split photos & videos is on)" : Settings.downloadBaseDir(),
-                this::chooseBaseDir, () -> !Settings.downloadSplitByType());
-        page.shown("Subfolder name", () -> {
-            String folder = Settings.downloadFolder();
-            return folder.isEmpty() ? "(main folder, no subfolder)" : folder;
-        }, this::editFolder, YES);
-        page.sw(Settings.DOWNLOAD_SPLIT_BY_TYPE, false, "Split photos & videos",
-                "Photos are saved to Pictures, videos to Movies.", this::refresh);
+        page.liveSw(Settings.DOWNLOAD_SPLIT_BY_TYPE, false, "Split photos & videos",
+                "Photos are saved to Pictures, videos to Movies.");
         return page;
     }
 
     private Page chat() {
         Page page = new Page("Chat", IconDrawable.CHAT);
         if (!Settings.isMessagingIncluded()) return page;
-        page.sw(Settings.HIDE_SPONSORED_MESSAGES, true, "Hide sponsored messages",
+        page.liveSw(Settings.HIDE_SPONSORED_MESSAGES, true, "Hide sponsored messages",
                 "Sponsored InMail and ad messages in your inbox list.");
-        page.sw(Settings.GHOST_MODE, false, "Ghost mode",
+        page.liveSw(Settings.GHOST_MODE, false, "Ghost mode",
                 "Others won't see you typing or that you've read their message. Mark a chat as " +
                 "read yourself from the chat list.");
         return page;
@@ -396,28 +396,28 @@ public class SettingsActivity extends Activity {
     private Page privacy() {
         Page page = new Page("Privacy", IconDrawable.SHIELD);
         if (Settings.isOpenLinksDirectlyIncluded()) {
-            page.sw(Settings.OPEN_LINKS_DIRECTLY, true, "Open links directly",
+            page.liveSw(Settings.OPEN_LINKS_DIRECTLY, true, "Open links directly",
                     "Opens links in posts and chats without LinkedIn's \"leaving LinkedIn\" warning " +
                     "page.");
-            page.sw(Settings.RESOLVE_SHORT_LINKS, true, "Skip lnkd.in redirects",
+            page.liveSw(Settings.RESOLVE_SHORT_LINKS, true, "Skip lnkd.in redirects",
                     "lnkd.in links in the feed are resolved quietly in the background, so a tap goes " +
                     "straight to the real site.");
         }
         if (Settings.isSanitizeShareLinksIncluded()) {
-            page.sw(Settings.SANITIZE_SHARE_LINKS, true, "Clean share links",
+            page.liveSw(Settings.SANITIZE_SHARE_LINKS, true, "Clean share links",
                     "Strips tracking tags (utm, trk, rcm, …) from LinkedIn links you copy or share.");
         }
         if (Settings.isAnonymousProfileViewingIncluded()) {
-            page.sw(Settings.ANONYMOUS_PROFILE_VIEWING, false, "Anonymous profile viewing",
+            page.liveSw(Settings.ANONYMOUS_PROFILE_VIEWING, false, "Anonymous profile viewing",
                     "Doesn't send the analytics events of profile pages, so your visits aren't listed in other people's viewers. Experimental.");
         }
         if (Settings.isDisableScreenshotSheetIncluded()) {
-            page.sw(Settings.DISABLE_SCREENSHOT_SHEET, true, "Disable screenshot share sheet",
+            page.liveSw(Settings.DISABLE_SCREENSHOT_SHEET, true, "Disable screenshot share sheet",
                     "Taking a screenshot of a post no longer opens LinkedIn's share sheet.");
         }
         if (Settings.isBlockTrackingIncluded()) {
-            page.sw(Settings.BLOCK_TRACKING, false, "Block tracking",
-                    "Stops most analytics from being sent. If something misbehaves, switch this off.");
+            page.liveSw(Settings.BLOCK_TRACKING, false, "Block tracking",
+                    "Stops LinkedIn analytics, gRPC tracking, telemetry, sensor metrics, and ad ID uploads.");
         }
         return page;
     }
@@ -792,8 +792,8 @@ public class SettingsActivity extends Activity {
             titleView.setText(cardPage != null ? tr(cardPage)
                     : openPage == null ? BRAND : tr(openPage.title));
         }
-        // Search covers the settings rows; About and Credits have none, so the button goes.
-        searchButton.setVisibility(cardPage != null ? View.GONE : View.VISIBLE);
+        // LinkedIn uses a single flat toggles-only screen, so search and sub-pages are unnecessary.
+        searchButton.setVisibility(linkedIn || cardPage != null ? View.GONE : View.VISIBLE);
         fill();
         restoreScroll(scrollOffsets.getOrDefault(screenKey(), 0));
     }
@@ -816,6 +816,10 @@ public class SettingsActivity extends Activity {
 
     private void fill() {
         content.removeAllViews();
+        if (linkedIn) {
+            drawSimpleToggleScreen();
+            return;
+        }
         if (searching) {
             drawResults();
         } else if ("About".equals(cardPage)) {
@@ -829,6 +833,81 @@ public class SettingsActivity extends Activity {
         } else {
             drawRows(openPage.rows, null);
         }
+    }
+
+    /**
+     * Minimal toggles-only screen for LinkedIn: one flat scrollable list of switches grouped into
+     * compact section cards, with no header card, update check, search, or auxiliary pages.
+     */
+    private void drawSimpleToggleScreen() {
+        boolean hideMoreTab = Settings.hideTabMore();
+        int sectionsDrawn = 0;
+        for (Page page : pages) {
+            List<Row> switches = new ArrayList<>();
+            for (Row row : page.rows) {
+                if (row.pref == null) continue;
+                if (hideMoreTab && isMorePageRow(row.pref)) continue;
+                switches.add(row);
+            }
+            if (switches.isEmpty()) continue;
+
+            TextView heading = label(tr(page.title).toUpperCase(Locale.ROOT), 12, accent, true);
+            heading.setLetterSpacing(0.06f);
+            heading.setPadding(dp(24), dp(sectionsDrawn == 0 ? 8 : 18), dp(24), dp(8));
+            content.addView(heading);
+
+            LinearLayout card = column();
+            card.setBackground(rounded(surface, 18));
+            card.setClipToOutline(true);
+            for (int i = 0; i < switches.size(); i++) {
+                if (i > 0) card.addView(hairline());
+                card.addView(compactSwitchRow(switches.get(i)));
+            }
+            LinearLayout.LayoutParams params = wide();
+            params.setMargins(dp(16), 0, dp(16), 0);
+            content.addView(card, params);
+            sectionsDrawn++;
+        }
+        if (sectionsDrawn == 0) {
+            TextView empty = label("No toggles available.", 15, inkMuted, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(24), dp(48), dp(24), 0);
+            content.addView(empty);
+        }
+    }
+
+    private static boolean isMorePageRow(String pref) {
+        return Settings.HIDE_MORE_GAMES.equals(pref)
+                || Settings.HIDE_MORE_DASHBOARD.equals(pref)
+                || Settings.HIDE_MORE_GROUPS.equals(pref)
+                || Settings.HIDE_MORE_EVENTS.equals(pref)
+                || Settings.HIDE_MORE_NEWSLETTERS.equals(pref);
+    }
+
+    private View compactSwitchRow(Row row) {
+        LinearLayout line = strip(18, 14, 16, 14);
+        TextView name = label(row.title, 16, ink, false);
+        name.setPadding(0, 0, dp(12), 0);
+        line.addView(name, weightOne());
+
+        Switch toggle = new Switch(this);
+        toggle.setChecked(row.toggle != null ? row.toggle.get() : Settings.get(row.pref, row.fallback));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        toggle.setThumbTintList(new ColorStateList(states, new int[]{accent, dark ? 0xFFB0B0B0 : 0xFFFFFFFF}));
+        toggle.setTrackTintList(new ColorStateList(states, new int[]{
+                (accent & 0x00FFFFFF) | 0x80000000, dark ? 0xFF474747 : 0xFFBDBDBD}));
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            if (row.toggle != null) {
+                row.toggle.set(checked);
+            } else {
+                Settings.set(row.pref, checked);
+            }
+            if (row.restart) showRestartBanner();
+            if (row.afterwards != null) row.afterwards.run();
+        });
+        line.addView(toggle);
+        line.setOnClickListener(v -> toggle.toggle());
+        return line;
     }
 
     /** Patch status filter: 0 all, 1 on, 2 off, 3 not applied. */

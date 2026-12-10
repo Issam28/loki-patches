@@ -57,7 +57,7 @@ public final class HideAdsPatch {
                 kept.add(candidate);
             }
             int removed = updates.size() - kept.size();
-            Settings.debugLog("legacy feed: removed " + removed + " of " + updates.size());
+            if (Settings.debug()) Settings.debugLog("legacy feed: removed " + removed + " of " + updates.size());
             return kept;
         } catch (Throwable failure) {
             Diagnostics.error("filterSponsored failed", failure);
