@@ -70,13 +70,12 @@ def check_apps():
     """Each app in apps.json needs a docs page and an icon; the bundle description must name it."""
     manifest = read(os.path.join(ROOT, "apps.json"))
     data = json.loads(manifest)
+    patches_gradle = os.path.join(ROOT, "patches", "build.gradle.kts")
     description = ""
-    for path in walk(ROOT, ".kts"):
-        text = read(path)
-        if "bundles" in text or "description" in text:
-            match = re.search(r'description\s*=\s*"([^"]+)"', text, re.S)
-            if match:
-                description = match.group(1)
+    if os.path.exists(patches_gradle):
+        match = re.search(r'description\s*=\s*"([^"]+)"', read(patches_gradle), re.S)
+        if match:
+            description = match.group(1)
     for package, app in data["apps"].items():
         slug = app.get("slug")
         page = os.path.join(ROOT, "docs", "apps", f"{slug}.md")
