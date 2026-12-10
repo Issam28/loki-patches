@@ -1,3 +1,13 @@
+## 3.9.0 (2026-12-10)
+
+### New Features
+- Add Provide Original app certificate and Fix Firebase after re-signing patches.
+
+### Fixes
+- Read bundle description directly from patches/build.gradle.kts in audit.py.
+
+**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).
+
 ## 3.8.3 (2026-12-10)
 
 ### Fixes

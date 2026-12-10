@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-10T09:09:04",
-  "description": "## 3.8.3 (2026-12-10)\n\n### Fixes\n- **LinkedIn:** Block gRPC/observability/sensor tracking, simplify Loki menu to toggles only, and optimize hot paths.\n\n**79 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).",
-  "download_url": "https://github.com/Issam28/loki-patches/releases/download/v3.8.3/patches-3.8.3.mpp",
+  "created_at": "2026-12-10T09:42:49",
+  "description": "## 3.9.0 (2026-12-10)\n\n### New Features\n- Add Provide Original app certificate and Fix Firebase after re-signing patches.\n\n### Fixes\n- Read bundle description directly from patches/build.gradle.kts in audit.py.\n\n**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).",
+  "download_url": "https://github.com/Issam28/loki-patches/releases/download/v3.9.0/patches-3.9.0.mpp",
   "signature_download_url": "",
-  "version": "3.8.3"
+  "version": "3.9.0"
 }

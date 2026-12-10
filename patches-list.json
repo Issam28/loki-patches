@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "3.8.3",
+  "version": "3.9.0",
   "patches": [
     {
       "name": "AMOLED black (Splitwise)",
@@ -1012,6 +1012,17 @@
           ]
         }
       ],
+      "options": []
+    },
+    {
+      "name": "Fix Firebase after re-signing",
+      "description": "Fixes Firebase push notifications, Remote Config, and Auth after re-signing by spoofing the original certificate SHA-1 hash.",
+      "default": false,
+      "category": null,
+      "dependencies": [
+        "Patch"
+      ],
+      "compatiblePackages": null,
       "options": []
     },
     {
@@ -2461,6 +2472,52 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "Provide Original app certificate",
+      "description": "Reads the app's original signing certificate for patches that need it after re-signing. Supply a file or hash only when re-patching.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": null,
+      "options": [
+        {
+          "key": "originalApkPath",
+          "title": "Path to original APK (if uninstalled)",
+          "description": "Full path to the original APK or split bundle (.apks/.apkm/.xapk).",
+          "required": false,
+          "type": "kotlin.String",
+          "default": null,
+          "values": null
+        },
+        {
+          "key": "manualCertSha1",
+          "title": "Certificate SHA-1 (manual)",
+          "description": "40-char hex (colons optional). Found on APKMirror under app signature info.",
+          "required": false,
+          "type": "kotlin.String",
+          "default": null,
+          "values": null
+        },
+        {
+          "key": "manualCertSha256",
+          "title": "Certificate SHA-256 (manual)",
+          "description": "64-char hex (colons optional). Optional companion to SHA-1.",
+          "required": false,
+          "type": "kotlin.String",
+          "default": null,
+          "values": null
+        },
+        {
+          "key": "manualCertBase64",
+          "title": "Certificate Base64 DER (manual)",
+          "description": "Base64-encoded X.509 DER certificate (optional).",
+          "required": false,
+          "type": "kotlin.String",
+          "default": null,
+          "values": null
+        }
+      ]
     },
     {
       "name": "Rambler auto-stop (Gboard)",
