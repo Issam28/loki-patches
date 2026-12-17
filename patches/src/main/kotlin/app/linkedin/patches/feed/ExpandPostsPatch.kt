@@ -15,11 +15,11 @@ import app.morphe.patcher.patch.bytecodePatch
 
 private const val STATE = "Lcom/linkedin/sdui/viewdata/text/ExpansionBehaviorState;"
 
-/** ExpandableTextState(initialText, ellipsis, collapsedText, maxLines, onlyWhenNecessary, ExpansionBehaviorState). */
+/** ExpandableTextState(initialText, ellipsis, collapsedText, maxLines, onlyWhenNecessary, ExpansionBehaviorState, ...). */
 private val expandableTextState = Fingerprint(
     definingClass = "Lcom/linkedin/android/infra/sdui/components/text/expandableText/ExpandableTextState;",
     name = "<init>",
-    custom = { method, _ -> method.parameterTypes.lastOrNull()?.toString() == STATE },
+    custom = { method, _ -> method.parameterTypes.any { it.toString() == STATE } },
 )
 
 @Suppress("unused")
@@ -35,14 +35,21 @@ val expandPostsPatch = bytecodePatch(
     execute {
         markIncluded("isExpandPostsIncluded")
 
-        // The state is the last parameter; the range form keeps it safe when it sits above v15.
-        expandableTextState.method.addInstructions(
-            0,
-            """
-                invoke-static/range { p6 .. p6 }, $EXTENSION_PACKAGE/ExpandPostsPatch;->initialState(Ljava/lang/Object;)Ljava/lang/Object;
-                move-result-object p6
-                check-cast p6, $STATE
-            """
-        )
+        expandableTextState.method.apply {
+            var stateReg = 1 // p0 is `this`
+            for (param in parameterTypes) {
+                if (param.toString() == STATE) break
+                stateReg += if (param[0] == 'J' || param[0] == 'D') 2 else 1
+            }
+            // The range form keeps the parameter safe when it sits above v15.
+            addInstructions(
+                0,
+                """
+                    invoke-static/range { p$stateReg .. p$stateReg }, $EXTENSION_PACKAGE/ExpandPostsPatch;->initialState(Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object p$stateReg
+                    check-cast p$stateReg, $STATE
+                """
+            )
+        }
     }
 }

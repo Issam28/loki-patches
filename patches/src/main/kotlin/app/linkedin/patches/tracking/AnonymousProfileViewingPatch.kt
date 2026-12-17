@@ -79,7 +79,8 @@ val anonymousProfileViewingPatch = bytecodePatch(
     execute {
         markIncluded("isAnonymousProfileViewingIncluded")
 
-        SendProfileViewEventFingerprint.method.apply {
+        // R8 inlines sendCustomProfileViewEvent on 4.1.1285+, where its calls still flow through Tracker.send below.
+        SendProfileViewEventFingerprint.methodOrNull?.apply {
             // At method entry every local register is free, so v0 can be used as scratch.
             addInstructionsWithLabels(
                 0,

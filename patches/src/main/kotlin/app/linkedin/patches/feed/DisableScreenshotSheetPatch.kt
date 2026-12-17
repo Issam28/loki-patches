@@ -35,7 +35,8 @@ val disableScreenshotSheetPatch = bytecodePatch(
     execute {
         markIncluded("isDisableScreenshotSheetIncluded")
 
-        registerScreenCapture.method.addInstructionsWithLabels(
+        // R8 inlines register() into UpdateDetailFragment on 4.1.1285+; the onScreenCaptured callbacks below still catch every capture.
+        registerScreenCapture.methodOrNull?.addInstructionsWithLabels(
             0,
             """
                 invoke-static {}, $EXTENSION_PACKAGE/ScreenshotPatch;->skipRegistration()Z

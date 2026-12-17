@@ -42,9 +42,10 @@ val hideAdsPatch = bytecodePatch(
         markIncluded("isHideAdsIncluded")
 
         // The classic RecyclerView feed; the server driven feed goes through the SDUI filter instead.
-        sponsoredDuplicatesFilter.let { fingerprint ->
-            val method = fingerprint.method
-            val at = fingerprint.instructionMatches.last().index
+        // Absent on 4.1.1285+ where LinkedIn removed the classic RecyclerView feed.
+        sponsoredDuplicatesFilter.matchOrNull()?.let { match ->
+            val method = match.method
+            val at = match.instructionMatches.last().index
             val copy = method.getInstruction(at)
 
             // Rewritten where it stands rather than preceded by extra code: the branches around this call
