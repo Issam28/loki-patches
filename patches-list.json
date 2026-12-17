@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "3.9.0",
+  "version": "3.9.1",
   "patches": [
     {
       "name": "AMOLED black (Splitwise)",
@@ -57,14 +57,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -279,14 +279,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -322,14 +322,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -482,14 +482,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -523,14 +523,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -611,14 +611,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -654,14 +654,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -728,14 +728,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -899,14 +899,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -989,14 +989,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1175,14 +1175,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1361,14 +1361,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1441,14 +1441,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1618,14 +1618,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1737,14 +1737,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1780,14 +1780,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2053,14 +2053,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2099,14 +2099,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2179,14 +2179,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2266,14 +2266,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2448,14 +2448,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2816,14 +2816,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2935,14 +2935,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -3086,14 +3086,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -3129,14 +3129,14 @@
           "signatures": null,
           "targets": [
             {
-              "version": "4.1.1276",
+              "version": "4.1.1280",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "4.1.1280",
+              "version": "4.1.1285",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,

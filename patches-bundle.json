@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-10T09:42:49",
-  "description": "## 3.9.0 (2026-12-10)\n\n### New Features\n- Add Provide Original app certificate and Fix Firebase after re-signing patches.\n\n### Fixes\n- Read bundle description directly from patches/build.gradle.kts in audit.py.\n\n**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).",
-  "download_url": "https://github.com/Issam28/loki-patches/releases/download/v3.9.0/patches-3.9.0.mpp",
+  "created_at": "2026-12-17T11:18:29",
+  "description": "## 3.9.1 (2026-12-17)\n\n### Fixes\n- **LinkedIn:** Support LinkedIn 4.1.1285.\n\n**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).",
+  "download_url": "https://github.com/Issam28/loki-patches/releases/download/v3.9.1/patches-3.9.1.mpp",
   "signature_download_url": "",
-  "version": "3.9.0"
+  "version": "3.9.1"
 }

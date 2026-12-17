@@ -1,3 +1,10 @@
+## 3.9.1 (2026-12-17)
+
+### Fixes
+- **LinkedIn:** Support LinkedIn 4.1.1285.
+
+**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).
+
 ## 3.9.0 (2026-12-10)
 
 ### New Features
