@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-17T11:18:29",
-  "description": "## 3.9.1 (2026-12-17)\n\n### Fixes\n- **LinkedIn:** Support LinkedIn 4.1.1285.\n\n**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).",
-  "download_url": "https://github.com/Issam28/loki-patches/releases/download/v3.9.1/patches-3.9.1.mpp",
+  "created_at": "2026-12-24T08:20:40",
+  "description": "## 3.9.2 (2026-12-24)\n\n### Fixes\n- **LinkedIn:** Eliminate Compose scroll semantics rebuilds and enable LazyColumn cache window.\n\n**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).",
+  "download_url": "https://github.com/Issam28/loki-patches/releases/download/v3.9.2/patches-3.9.2.mpp",
   "signature_download_url": "",
-  "version": "3.9.1"
+  "version": "3.9.2"
 }

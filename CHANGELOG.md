@@ -1,3 +1,10 @@
+## 3.9.2 (2026-12-24)
+
+### Fixes
+- **LinkedIn:** Eliminate Compose scroll semantics rebuilds and enable LazyColumn cache window.
+
+**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).
+
 ## 3.9.1 (2026-12-17)
 
 ### Fixes
