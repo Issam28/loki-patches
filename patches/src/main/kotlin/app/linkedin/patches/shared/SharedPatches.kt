@@ -21,7 +21,12 @@ import app.loki.patches.universal.writeLokiLogo
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
@@ -35,6 +40,12 @@ private const val EXT_SHORTCUT = "$EXTENSION_PACKAGE/SettingsShortcut;"
 private const val LI_NAV_PANEL = "Lcom/linkedin/android/home/navpanel"
 private const val LI_SDUI_FRAGMENT = "Lcom/linkedin/android/infra/sdui/view/SduiFragment;"
 private const val LI_COMPONENT = "Lproto/sdui/components/core/Component;"
+private const val ANDROID_COMPOSE_VIEW = "Landroidx/compose/ui/platform/AndroidComposeView;"
+private const val COORDINATOR_LAYOUT = "Landroidx/coordinatorlayout/widget/CoordinatorLayout;"
+private const val APP_BAR_LAYOUT = "Lcom/google/android/material/appbar/AppBarLayout;"
+private const val HEADER_BEHAVIOR = "Lcom/google/android/material/appbar/HeaderBehavior;"
+private const val SDUI_INFRA_LIX = "Lcom/linkedin/android/infra/lix/SduiInfraLix;"
+private const val LAZY_COLUMN_TRANSFORMER = "Lcom/linkedin/sdui/transformer/impl/LazyColumnItemsTransformer;"
 
 /** Java package of the extension, as the manifest spells class names. */
 private const val EXT_JAVA_PACKAGE = "app.linkedin.extension"
@@ -133,6 +144,18 @@ private val mePanelSectionBind = exactMethod(
     listOf("Landroidx/databinding/ViewDataBinding;"),
 )
 
+// Scroll-performance targets (matched optionally so older/newer builds never break).
+private val composeCanScrollVertically = exactMethod(ANDROID_COMPOSE_VIEW, "canScrollVertically", "Z", listOf("I"))
+private val appBarShouldLift = exactMethod(APP_BAR_LAYOUT, "shouldLift", "Z", listOf("Landroid/view/View;"))
+private val headerOnInterceptTouchEvent = exactMethod(
+    HEADER_BEHAVIOR, "onInterceptTouchEvent", "Z",
+    listOf(COORDINATOR_LAYOUT, "Landroid/view/View;", "Landroid/view/MotionEvent;"),
+)
+private val lazyColumnTransform = exactMethod(
+    LAZY_COLUMN_TRANSFORMER, "transform", "Ljava/lang/Object;",
+    listOf("Ljava/lang/Object;", "Lcom/linkedin/sdui/TransformContext;"),
+)
+
 /**
  * Positions of every [opcode] instruction in the method, highest first: rewriting from the end leaves the
  * positions still to be visited untouched.
@@ -161,6 +184,146 @@ private fun MutableMethod.callOnVoidReturns(hook: String) = positionsOf(Opcode.R
 }
 
 /**
+ * Eliminates the two dominant UI-thread scroll jank sources observed on LinkedIn's Compose SDUI feed:
+ *
+ * 1. Material `AppBarLayout.shouldLift(View)` and `HeaderBehavior.onInterceptTouchEvent` call
+ *    `AndroidComposeView.canScrollVertically(-1)` on every scroll frame and touch-down, triggering a full
+ *    Compose semantics tree + 2D SkRegion rebuild (`getAllUncoveredSemanticsNodesToIntObjectMap`) even when
+ *    accessibility is off. Skipping Compose views in `shouldLift` and checking `isPointInChildBounds` before
+ *    `canDragView` eliminates ~100/sec semantics rebuilds and native SkRegion GC churn with no scroll regressions.
+ * 2. Enabling LinkedIn's built-in `LazyLayoutCacheWindow` fallback (100% ahead / 50% behind) when the
+ *    `SDUI_LAZY_COLUMN_CACHE_WINDOW` LIX map is empty lets Compose prefetch smoothly past 0px filtered posts
+ *    instead of stalling for synchronous composition on the next visible post.
+ */
+private fun BytecodePatchContext.applySmoothScrollHooks() {
+    val hasComposeView = composeCanScrollVertically.matchOrNull() != null
+
+    // 1a. AppBarLayout.shouldLift(View): short-circuit before View.canScrollVertically(-1) for AndroidComposeView.
+    if (hasComposeView) {
+        appBarShouldLift.matchOrNull()?.method?.let { method ->
+            val insns = method.implementation?.instructions?.toList().orEmpty()
+            val at = insns.indexOfFirst { ins ->
+                ins.opcode == Opcode.INVOKE_VIRTUAL &&
+                    (ins as? ReferenceInstruction)?.reference?.let { ref ->
+                        ref is MethodReference &&
+                            ref.definingClass == "Landroid/view/View;" &&
+                            ref.name == "canScrollVertically" &&
+                            ref.parameterTypes == listOf("I") &&
+                            ref.returnType == "Z"
+                    } == true
+            }
+            if (at >= 0 && at + 1 < insns.size) {
+                val invoke = insns[at] as? FiveRegisterInstruction
+                val moveResult = insns[at + 1] as? OneRegisterInstruction
+                if (invoke != null && moveResult != null && moveResult.opcode == Opcode.MOVE_RESULT) {
+                    val targetReg = invoke.registerC
+                    val resReg = moveResult.registerA
+                    if (targetReg < 16 && resReg < 16 && targetReg != resReg) {
+                        method.addInstructionsWithLabels(
+                            at,
+                            """
+                                instance-of v$resReg, v$targetReg, $ANDROID_COMPOSE_VIEW
+                                if-eqz v$resReg, :check_can_scroll
+                                const/4 v$resReg, 0x0
+                                return v$resReg
+                            """,
+                            ExternalLabel("check_can_scroll", method.getInstruction(at)),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // 1b. HeaderBehavior.onInterceptTouchEvent: evaluate isPointInChildBounds before canDragView on ACTION_DOWN.
+    headerOnInterceptTouchEvent.matchOrNull()?.method?.let { method ->
+        val insns = method.implementation?.instructions?.toList().orEmpty()
+        val canDragIdx = insns.indexOfFirst { ins ->
+            ins.opcode == Opcode.INVOKE_VIRTUAL &&
+                (ins as? ReferenceInstruction)?.reference?.let { ref ->
+                    ref is MethodReference &&
+                        ref.definingClass == HEADER_BEHAVIOR &&
+                        ref.name == "canDragView" &&
+                        ref.parameterTypes == listOf("Landroid/view/View;") &&
+                        ref.returnType == "Z"
+                } == true
+        }
+        val boundsIdx = canDragIdx + 3
+        if (canDragIdx >= 0 && boundsIdx + 2 < insns.size) {
+            val canDrag = insns[canDragIdx] as? FiveRegisterInstruction
+            val move1 = insns[canDragIdx + 1] as? OneRegisterInstruction
+            val branch1 = insns[canDragIdx + 2] as? OffsetInstruction
+            val bounds = insns[boundsIdx] as? FiveRegisterInstruction
+            val move2 = insns[boundsIdx + 1] as? OneRegisterInstruction
+            val branch2 = insns[boundsIdx + 2] as? OffsetInstruction
+            val boundsRef = (bounds as? ReferenceInstruction)?.reference as? MethodReference
+            if (canDrag != null && canDrag.registerCount == 2 &&
+                move1 != null && move1.opcode == Opcode.MOVE_RESULT &&
+                branch1 != null && branch1.opcode == Opcode.IF_EQZ &&
+                bounds != null && bounds.registerCount == 4 &&
+                boundsRef != null &&
+                boundsRef.definingClass == COORDINATOR_LAYOUT &&
+                boundsRef.name == "isPointInChildBounds" &&
+                boundsRef.parameterTypes == listOf("Landroid/view/View;", "I", "I") &&
+                boundsRef.returnType == "Z" &&
+                move2 != null && move2.opcode == Opcode.MOVE_RESULT &&
+                branch2 != null && branch2.opcode == Opcode.IF_EQZ &&
+                branch1.codeOffset == branch2.codeOffset + 6 &&
+                move1.registerA != canDrag.registerC &&
+                move1.registerA != canDrag.registerD
+            ) {
+                method.replaceInstruction(
+                    canDragIdx,
+                    "invoke-virtual { v${bounds.registerC}, v${bounds.registerD}, v${bounds.registerE}, v${bounds.registerF} }, " +
+                        "$COORDINATOR_LAYOUT->isPointInChildBounds(Landroid/view/View;II)Z",
+                )
+                method.replaceInstruction(
+                    boundsIdx,
+                    "invoke-virtual { v${canDrag.registerC}, v${canDrag.registerD} }, " +
+                        "$HEADER_BEHAVIOR->canDragView(Landroid/view/View;)Z",
+                )
+            }
+        }
+    }
+
+    // 2. LazyColumnItemsTransformer.transform: supply default cache window percents when LIX map is empty.
+    lazyColumnTransform.matchOrNull()?.method?.let { method ->
+        val insns = method.implementation?.instructions?.toList().orEmpty()
+        val sgetIdx = insns.indexOfFirst { ins ->
+            ins.opcode == Opcode.SGET_OBJECT &&
+                (ins as? ReferenceInstruction)?.reference?.let { ref ->
+                    ref is FieldReference &&
+                        ref.definingClass == SDUI_INFRA_LIX &&
+                        ref.name == "SDUI_LAZY_COLUMN_CACHE_WINDOW"
+                } == true
+        }
+        if (sgetIdx >= 0) {
+            val end = minOf(sgetIdx + 4, insns.size - 1)
+            val invokeIdx = ((sgetIdx + 1)..end).firstOrNull { idx ->
+                val ins = insns[idx]
+                ins.opcode == Opcode.INVOKE_VIRTUAL &&
+                    (ins as? ReferenceInstruction)?.reference?.let { ref ->
+                        ref is MethodReference && ref.returnType == "Ljava/util/HashMap;"
+                    } == true
+            }
+            if (invokeIdx != null && invokeIdx + 1 < insns.size) {
+                val moveResult = insns[invokeIdx + 1] as? OneRegisterInstruction
+                if (moveResult != null && moveResult.opcode == Opcode.MOVE_RESULT_OBJECT) {
+                    val reg = moveResult.registerA
+                    method.addInstructions(
+                        invokeIdx + 2,
+                        """
+                            invoke-static/range { v$reg .. v$reg }, $EXT_SDUI_FILTER->defaultCacheWindow(Ljava/util/HashMap;)Ljava/util/HashMap;
+                            move-result-object v$reg
+                        """,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Base of every other patch: bundles the extension, adds the Loki Patches entry points (a row in the "Me"
  * panel, a launcher shortcut) and lets the extension follow SduiFragment's lifecycle for the download button.
  */
@@ -170,6 +333,7 @@ val settingsPatch = bytecodePatch {
     extendWith("extensions/extension.mpe")
 
     execute {
+        applySmoothScrollHooks()
         // The extension reports this as its own version (About screen, update check).
         exactMethod(EXT_SETTINGS, "patchesVersion", "Ljava/lang/String;", emptyList()).method.addInstructions(
             0,

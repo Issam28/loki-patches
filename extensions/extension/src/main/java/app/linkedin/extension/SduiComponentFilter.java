@@ -91,6 +91,24 @@ public final class SduiComponentFilter {
     private static volatile Field fBoundedOffset;
     private static volatile Field fBoundedLength;
 
+    /**
+     * Fallback pixel-based Compose LazyColumn prefetch window (100% viewport ahead, 50% behind) used when
+     * LinkedIn's SDUI_LAZY_COLUMN_CACHE_WINDOW LIX map is empty. Unlike the default 1-item prefetcher, this
+     * keeps prefetching past 0px filtered posts so upcoming posts compose off-frame instead of stalling scroll.
+     * Treated as read-only by LazyColumnItemsTransformer.transform (only isEmpty/get are called).
+     */
+    private static final HashMap<String, Integer> DEFAULT_CACHE_WINDOW = new HashMap<>(4);
+
+    static {
+        DEFAULT_CACHE_WINDOW.put("ahead", 100);
+        DEFAULT_CACHE_WINDOW.put("behind", 50);
+    }
+
+    /** Returns LinkedIn's configured cache-window map when present, otherwise {@link #DEFAULT_CACHE_WINDOW}. */
+    public static HashMap<String, Integer> defaultCacheWindow(HashMap<String, Integer> lixMap) {
+        return (lixMap != null && !lixMap.isEmpty()) ? lixMap : DEFAULT_CACHE_WINDOW;
+    }
+
     private SduiComponentFilter() {
     }
 
