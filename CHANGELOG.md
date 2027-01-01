@@ -1,3 +1,10 @@
+## 3.9.3 (2027-01-01)
+
+### Fixes
+- **LinkedIn:** Eliminate SDUI rewrite serialization churn and block ads attribution workers.
+
+**81 patches for 13 apps.** Full list in the [README](https://github.com/Issam28/loki-patches#apps).
+
 ## 3.9.2 (2026-12-24)
 
 ### Fixes
