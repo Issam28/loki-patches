@@ -36,6 +36,7 @@ private const val WORKER_SUCCESS = "Landroidx/work/ListenableWorker\$Result\$Suc
  */
 private val VOID_TRACKING_HOOKS: Map<String, Set<String>> = mapOf(
     "Lcom/linkedin/android/litrackinglib/network/MetricQueue;" to setOf("sendViaTfe"),
+    "Lcom/linkedin/android/litrackinglib/network/PeriodicSyncEventQueueService;" to setOf("sendEvent"),
     "Lcom/linkedin/android/litrackinglib/metric/Tracker;" to setOf(
         "flushQueue",
         "setUpAdsTracking",
@@ -52,14 +53,28 @@ private val VOID_TRACKING_HOOKS: Map<String, Set<String>> = mapOf(
         "forceFlush",
     ),
     "Lcom/linkedin/tracking/grpc/transport/restproxy/ForegroundEventFlusher;" to setOf("drainBatch"),
+    "Lcom/linkedin/tracking/grpc/transport/restproxy/worker/WorkManagerUtils;" to setOf(
+        "scheduleJob",
+        "enqueueOneTimeWork",
+        "enqueuePeriodicWork",
+    ),
     "Lcom/linkedin/lieventobservability/persitence/EventMetadataStoreManager;" to setOf("recordReceivedEvent"),
     "Lcom/linkedin/lieventobservability/sync/TelemetryFlushScheduler;" to setOf("onEventRecorded"),
     "Lcom/linkedin/lieventobservability/sync/TelemetryObserveRunner;" to setOf("drainBatches"),
+    "Lcom/linkedin/lieventobservability/sync/TelemetryTransportJobsManager;" to setOf("enqueueDrain"),
     "Lcom/linkedin/android/tracking/sensor/MetricsSensor;" to setOf(
         "incrementCounter",
         "startPeriodicUploadToNetwork",
     ),
 )
+
+/**
+ * Base CoroutineWorker for LinkedIn's On-Device Ads Attribution workers (AdsOptimizationWorker,
+ * ReportingWorker, WebsiteActionWorker, DBCleanupWorker). Returning Result.Success() from its shared
+ * consent gate neutralizes all of them cleanly without breaking coroutine completion.
+ */
+private const val ADS_CONSENTED_WORKER =
+    "Lcom/linkedin/android/ads/attribution/impl/worker/ConsentedWorker;"
 
 /**
  * WorkManager workers whose sole purpose is uploading queued tracking, telemetry, sensor, or disk-usage
@@ -135,6 +150,7 @@ val blockTrackingPatch = bytecodePatch(
         // Single pass over dex classes to hook all optional modern tracking pipelines and workers.
         val voidTargets = mutableListOf<ClassDef>()
         val workerTargets = mutableListOf<ClassDef>()
+        var adsConsentedWorker: ClassDef? = null
         var hasWorkerSuccess = false
         classDefForEach { classDef ->
             val type = classDef.type
@@ -143,6 +159,7 @@ val blockTrackingPatch = bytecodePatch(
             }
             if (type in VOID_TRACKING_HOOKS) voidTargets += classDef
             if (type in TRACKING_WORKER_CLASSES) workerTargets += classDef
+            if (type == ADS_CONSENTED_WORKER) adsConsentedWorker = classDef
         }
 
         for (classDef in voidTargets) {
@@ -160,6 +177,14 @@ val blockTrackingPatch = bytecodePatch(
                 val mutable = mutableClassDefBy(classDef)
                 for (method in mutable.methods) {
                     if (method.name == "doWork" && method.parameterTypes.isEmpty() && method.returnType == WORKER_RESULT) {
+                        method.shortCircuitWorkerSuccess()
+                    }
+                }
+            }
+            adsConsentedWorker?.let { classDef ->
+                val mutable = mutableClassDefBy(classDef)
+                for (method in mutable.methods) {
+                    if (method.name == "checkAuthAndConsentAndDoWork" && method.returnType == "Ljava/lang/Object;") {
                         method.shortCircuitWorkerSuccess()
                     }
                 }

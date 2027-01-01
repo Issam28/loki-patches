@@ -70,6 +70,7 @@ public final class SduiComponentFilter {
     private static volatile Method mGetCompactData;
     private static volatile Method mGetSerializedSize;
     private static volatile Method mToByteArray;
+    private static volatile Method mParseFrom;
 
     private static volatile Class<?> trackingClass;
     private static volatile Method mGetViewName;
@@ -92,16 +93,17 @@ public final class SduiComponentFilter {
     private static volatile Field fBoundedLength;
 
     /**
-     * Fallback pixel-based Compose LazyColumn prefetch window (100% viewport ahead, 50% behind) used when
+     * Fallback pixel-based Compose LazyColumn prefetch window (65% viewport ahead, 30% behind) used when
      * LinkedIn's SDUI_LAZY_COLUMN_CACHE_WINDOW LIX map is empty. Unlike the default 1-item prefetcher, this
-     * keeps prefetching past 0px filtered posts so upcoming posts compose off-frame instead of stalling scroll.
+     * keeps prefetching past 0px filtered posts so upcoming posts compose off-frame without over-retaining
+     * offscreen SDUI subtrees and bitmaps in RAM.
      * Treated as read-only by LazyColumnItemsTransformer.transform (only isEmpty/get are called).
      */
     private static final HashMap<String, Integer> DEFAULT_CACHE_WINDOW = new HashMap<>(4);
 
     static {
-        DEFAULT_CACHE_WINDOW.put("ahead", 100);
-        DEFAULT_CACHE_WINDOW.put("behind", 50);
+        DEFAULT_CACHE_WINDOW.put("ahead", 65);
+        DEFAULT_CACHE_WINDOW.put("behind", 30);
     }
 
     /** Returns LinkedIn's configured cache-window map when present, otherwise {@link #DEFAULT_CACHE_WINDOW}. */
@@ -117,22 +119,56 @@ public final class SduiComponentFilter {
     /**
      * Runs before the hide decision and may return an edited copy of the component: the Loki items added to a
      * post's ⋯ menu, and the media viewers' tap to hide.
+     *
+     * <p>Gates both rewrites on cheap metadata and zero-copy {@code compactData.payload_} scans so normal
+     * feed components never invoke {@code MessageLite.toByteArray()}.
      */
     public static Object rewrite(Object component) {
+        if (component == null) return null;
         boolean tapToHide = Settings.viewerTapToHide();
         boolean postMenu = Settings.postMenu();
         if (!tapToHide && !postMenu) return component;
+        Facts facts = null;
         if (tapToHide) {
             try {
-                Facts facts = new Facts(component);
-                component = ViewerChrome.rewrite(component, facts.name, facts.screen(), facts.bytes());
+                facts = new Facts(component);
+                if (ViewerChrome.CONTAINER.equals(facts.name) && ViewerChrome.isVideoSource(facts.screen())) {
+                    Object rewritten = ViewerChrome.rewrite(component, facts.name, facts.screen(), facts.bytes());
+                    if (rewritten != component) {
+                        component = rewritten;
+                        facts = null;
+                    }
+                }
             } catch (Throwable t) {
                 Diagnostics.error("viewer rewrite failed", t);
             }
         }
         if (!postMenu) return component;
-        // The menu works on the component the viewer rewrite just returned, not on the original one.
-        return PostMenu.inject(component, payloadOf(component));
+        try {
+            // The menu works on the component the viewer rewrite just returned, not on the original one.
+            if (facts == null) facts = new Facts(component);
+            if (facts.compactContainsAscii(PostMenu.TEMPLATE)
+                    && (PostMenu.PAGE.equals(facts.name) || facts.compactContainsAscii(PostMenu.PAGE))
+                    && !facts.compactContainsAscii(PostMenu.SCHEME_PREFIX)) {
+                return PostMenu.inject(component, facts.bytes());
+            }
+        } catch (Throwable t) {
+            Diagnostics.error("post menu failed", t);
+        }
+        return component;
+    }
+
+    /** Parses an edited component protobuf using the cached {@code parseFrom(byte[])} method. */
+    static Object parseComponent(Object templateComponent, byte[] edited) {
+        if (templateComponent == null || edited == null) return null;
+        ensureComponentMethods(templateComponent.getClass());
+        Method parseFrom = mParseFrom;
+        if (parseFrom == null) return null;
+        try {
+            return parseFrom.invoke(null, (Object) edited);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** The serialized component, or null when LinkedIn's model cannot produce one. */
@@ -210,8 +246,9 @@ public final class SduiComponentFilter {
             return null;
         });
         EXACT.put("feed-full-update", facts -> {
-            if (Settings.postMenu()) PostMenu.remember(facts.bytes());
-            return hideFeedUpdate(facts);
+            String reason = hideFeedUpdate(facts);
+            if (reason == null && Settings.postMenu()) facts.rememberPost();
+            return reason;
         });
         EXACT.put("job-card", facts -> hidePromotedJob(facts));
         EXACT.put("job-search-job-card", facts -> hidePromotedJob(facts));
@@ -597,6 +634,7 @@ public final class SduiComponentFilter {
         mGetCompactData = findMethod(type, "getCompactData");
         mGetSerializedSize = findMethod(type, "getSerializedSize");
         mToByteArray = findMethod(type, "toByteArray");
+        mParseFrom = findMethod(type, "parseFrom", byte[].class);
         componentClass = type;
     }
 
@@ -652,9 +690,9 @@ public final class SduiComponentFilter {
         byteStringResolved = true;
     }
 
-    private static Method findMethod(Class<?> type, String name) {
+    private static Method findMethod(Class<?> type, String name, Class<?>... parameterTypes) {
         try {
-            return type.getMethod(name);
+            return type.getMethod(name, parameterTypes);
         } catch (NoSuchMethodException ignored) {
             return null;
         }
@@ -679,6 +717,10 @@ public final class SduiComponentFilter {
         private boolean fullDecoded;
         private Object compactPayload;
         private boolean compactPayloadResolved;
+        private byte[] compactBytes;
+        private int compactFrom;
+        private int compactTo;
+        private boolean compactSliceResolved;
         private byte[] payloadBytes;
         private int payloadFrom;
         private int payloadTo;
@@ -714,10 +756,15 @@ public final class SduiComponentFilter {
             return screen().contains("flagshipnav.more");
         }
 
-        boolean entityUrnContains(String needle) {
-            if (tracking == null) return false;
+        String entityUrn() {
+            if (tracking == null) return null;
             Object urn = invoke(mGetEntityUrn, tracking);
-            return urn instanceof String && ((String) urn).contains(needle);
+            return urn instanceof String ? (String) urn : null;
+        }
+
+        boolean entityUrnContains(String needle) {
+            String urn = entityUrn();
+            return urn != null && urn.contains(needle);
         }
 
         /** CompactAny payload ByteString, or null when absent/empty. */
@@ -754,45 +801,65 @@ public final class SduiComponentFilter {
 
         /**
          * Resolves the backing byte slice of {@code compactData.payload_} without copying when it is a
-         * protobuf-lite LiteralByteString or BoundedByteString, falling back to full component serialization.
+         * protobuf-lite LiteralByteString or BoundedByteString. Never serializes the enclosing Component.
+         */
+        private void resolveCompactSlice() {
+            if (compactSliceResolved) return;
+            compactSliceResolved = true;
+            Object payload = compactPayload();
+            if (payload == null) return;
+            ensureByteStringAccess(payload.getClass());
+            Class<?> cls = payload.getClass();
+            try {
+                if (cls == literalByteStringClass && fLiteralBytes != null) {
+                    byte[] raw = (byte[]) fLiteralBytes.get(payload);
+                    if (raw != null && raw.length > 0) {
+                        compactBytes = raw;
+                        compactFrom = 0;
+                        compactTo = raw.length;
+                        return;
+                    }
+                } else if (cls == boundedByteStringClass && fLiteralBytes != null
+                        && fBoundedOffset != null && fBoundedLength != null) {
+                    byte[] raw = (byte[]) fLiteralBytes.get(payload);
+                    int off = fBoundedOffset.getInt(payload);
+                    int len = fBoundedLength.getInt(payload);
+                    if (raw != null && len > 0 && off >= 0 && off + len <= raw.length) {
+                        compactBytes = raw;
+                        compactFrom = off;
+                        compactTo = off + len;
+                        return;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            Object copied = invoke(mByteStringToByteArray, payload);
+            if (copied instanceof byte[] && ((byte[]) copied).length > 0) {
+                compactBytes = (byte[]) copied;
+                compactFrom = 0;
+                compactTo = compactBytes.length;
+            }
+        }
+
+        /** Allocation-free ASCII search over {@code compactData.payload_} only (never calls {@code toByteArray()}). */
+        boolean compactContainsAscii(String needle) {
+            resolveCompactSlice();
+            return compactBytes != null && ProtoScanner.containsAscii(compactBytes, compactFrom, compactTo, needle);
+        }
+
+        /**
+         * Resolves the backing byte slice of {@code compactData.payload_} without copying when possible,
+         * falling back to full component serialization when no compact payload is present.
          */
         private void resolvePayloadSlice() {
             if (payloadResolved) return;
             payloadResolved = true;
-            Object payload = compactPayload();
-            if (payload != null) {
-                ensureByteStringAccess(payload.getClass());
-                Class<?> cls = payload.getClass();
-                try {
-                    if (cls == literalByteStringClass && fLiteralBytes != null) {
-                        byte[] raw = (byte[]) fLiteralBytes.get(payload);
-                        if (raw != null && raw.length > 0) {
-                            payloadBytes = raw;
-                            payloadFrom = 0;
-                            payloadTo = raw.length;
-                            return;
-                        }
-                    } else if (cls == boundedByteStringClass && fLiteralBytes != null
-                            && fBoundedOffset != null && fBoundedLength != null) {
-                        byte[] raw = (byte[]) fLiteralBytes.get(payload);
-                        int off = fBoundedOffset.getInt(payload);
-                        int len = fBoundedLength.getInt(payload);
-                        if (raw != null && len > 0 && off >= 0 && off + len <= raw.length) {
-                            payloadBytes = raw;
-                            payloadFrom = off;
-                            payloadTo = off + len;
-                            return;
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-                Object copied = invoke(mByteStringToByteArray, payload);
-                if (copied instanceof byte[] && ((byte[]) copied).length > 0) {
-                    payloadBytes = (byte[]) copied;
-                    payloadFrom = 0;
-                    payloadTo = payloadBytes.length;
-                    return;
-                }
+            resolveCompactSlice();
+            if (compactBytes != null) {
+                payloadBytes = compactBytes;
+                payloadFrom = compactFrom;
+                payloadTo = compactTo;
+                return;
             }
             byte[] full = bytes();
             if (full != null) {
@@ -800,6 +867,12 @@ public final class SduiComponentFilter {
                 payloadFrom = 0;
                 payloadTo = full.length;
             }
+        }
+
+        void rememberPost() {
+            resolvePayloadSlice();
+            if (payloadBytes == null) return;
+            PostMenu.remember(scan(), payloadBytes, payloadFrom, payloadTo, entityUrn());
         }
 
         boolean payloadContainsAscii(String needle) {

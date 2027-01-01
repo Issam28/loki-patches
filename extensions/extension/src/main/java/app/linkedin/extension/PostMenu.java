@@ -31,10 +31,11 @@ import java.util.regex.Pattern;
 final class PostMenu {
     static final String SCHEME = "lokipatches";
     static final String HOST = "post";
+    static final String SCHEME_PREFIX = SCHEME + "://";
 
-    private static final String PAGE = "feed-control-menu-page";
+    static final String PAGE = "feed-control-menu-page";
     private static final String ROW_MARKER = "feed-control-menu-";
-    private static final String TEMPLATE = "feed-control-menu-save";
+    static final String TEMPLATE = "feed-control-menu-save";
     private static final String COMMENTARY = "feed-commentary";
     private static final Pattern POST_URN = Pattern.compile("urn:li:(?:activity|ugcPost|share):\\d+");
     private static final Pattern DOCUMENT_URN = Pattern.compile("urn:li:digitalmediaAsset:([A-Za-z0-9_-]+)");
@@ -70,20 +71,33 @@ final class PostMenu {
     /** Called with the payload of every feed post (feed-full-update). */
     static void remember(byte[] payload) {
         if (payload == null || !Settings.postMenu()) return;
+        remember(ProtoScanner.scan(payload), payload, 0, payload.length, null);
+    }
+
+    /**
+     * Zero-copy entry point used by {@link SduiComponentFilter}: reuses the component's single
+     * {@link ProtoScanner} and {@code compactData.payload_} byte slice without calling {@code toByteArray()}.
+     */
+    static void remember(ProtoScanner scan, byte[] payload, int from, int to, String entityUrn) {
+        if (scan == null || payload == null || !Settings.postMenu()) return;
         try {
-            List<String> strings = ProtoScanner.scan(payload).strings;
             Set<String> urns = new LinkedHashSet<>();
+            if (entityUrn != null && !entityUrn.isEmpty()) {
+                Matcher m = POST_URN.matcher(entityUrn);
+                while (m.find()) urns.add(m.group());
+            }
             Post post = new Post();
-            for (String s : strings) {
+            for (String s : scan.strings) {
                 Matcher m = POST_URN.matcher(s);
                 while (m.find()) urns.add(m.group());
                 Matcher d = DOCUMENT_URN.matcher(s);
                 while (d.find()) post.documentIds.add(d.group(1));
             }
             if (urns.isEmpty()) return;
-            post.text = commentary(payload);
-            post.hasCommentary = ProtoEdit.contains(payload, PostCommentary.NAME);
-            post.media = MediaItem.extract(ProtoScanner.scan(payload), false);
+            boolean hasCommentary = ProtoScanner.containsAscii(payload, from, to, PostCommentary.NAME);
+            post.hasCommentary = hasCommentary;
+            post.text = hasCommentary ? commentary(payload, from, to) : null;
+            post.media = MediaItem.extract(scan, false);
             synchronized (posts) {
                 for (String urn : urns) posts.put(urn, post);
             }
@@ -96,11 +110,14 @@ final class PostMenu {
      * The post text, from the feed-commentary component (see PostCommentary). The earlier lookup is kept as a fallback,
      * but never returns the component's tracking id, which is what it used to copy.
      */
-    private static String commentary(byte[] payload) {
-        String text = PostCommentary.text(payload);
+    private static String commentary(byte[] payload, int from, int to) {
+        String text = PostCommentary.text(payload, from, to);
         if (text != null) return text;
-        String legacy = legacyCommentary(payload);
-        if (ProtoEdit.contains(payload, PostCommentary.NAME)) {
+        byte[] slice = (from == 0 && to == payload.length)
+                ? payload
+                : java.util.Arrays.copyOfRange(payload, from, to);
+        String legacy = legacyCommentary(slice);
+        if (ProtoEdit.contains(slice, PostCommentary.NAME)) {
             Settings.debugLog("post text: not in the commentary component, fallback "
                     + (legacy == null ? "none" : PostCommentary.isTrackingId(legacy) ? "tracking id, refused" : legacy.length() + " chars"));
         }
@@ -144,7 +161,7 @@ final class PostMenu {
     static Object inject(Object component, byte[] bytes) {
         try {
             if (!Settings.postMenu() || bytes == null || !ProtoEdit.contains(bytes, PAGE)
-                    || !ProtoEdit.contains(bytes, TEMPLATE) || ProtoEdit.contains(bytes, SCHEME + "://")) {
+                    || !ProtoEdit.contains(bytes, TEMPLATE) || ProtoEdit.contains(bytes, SCHEME_PREFIX)) {
                 return component;
             }
             String urn = null;
@@ -173,7 +190,7 @@ final class PostMenu {
             if (items.isEmpty()) return component;
             byte[] edited = addRows(bytes, urn, items);
             if (edited == null) return component;
-            Object copy = component.getClass().getMethod("parseFrom", byte[].class).invoke(null, (Object) edited);
+            Object copy = SduiComponentFilter.parseComponent(component, edited);
             Settings.debugLog("post menu: added " + items.size() + " items");
             return copy != null ? copy : component;
         } catch (Throwable t) {

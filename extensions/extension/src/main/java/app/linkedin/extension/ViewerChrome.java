@@ -34,8 +34,8 @@ import java.util.WeakHashMap;
  */
 @SuppressWarnings("unused")
 public final class ViewerChrome {
-    private static final String CONTAINER = "feed-update-screen-container";
-    private static final String VIDEO_SOURCE = ".setupDataAndViewer";
+    static final String CONTAINER = "feed-update-screen-container";
+    static final String VIDEO_SOURCE = ".setupDataAndViewer";
 
     private static final int VIEW_TRACKING_FIELD = 26;
     private static final int COMPACT_DATA_FIELD = 35;
@@ -327,13 +327,17 @@ public final class ViewerChrome {
         byte[] edit(byte[] component);
     }
 
+    static boolean isVideoSource(String source) {
+        return source != null && source.endsWith(VIDEO_SOURCE);
+    }
+
     /** Called with every SDUI component; returns it, or an edited copy for the viewers. */
     static Object rewrite(Object component, String viewName, String source, byte[] bytes) {
-        if (!CONTAINER.equals(viewName) || bytes == null) return component;
+        if (!CONTAINER.equals(viewName) || !isVideoSource(source) || bytes == null) return component;
         try {
-            byte[] edited = source.endsWith(VIDEO_SOURCE) ? video(bytes) : null;
+            byte[] edited = video(bytes);
             if (edited == null) return component;
-            Object copy = component.getClass().getMethod("parseFrom", byte[].class).invoke(null, (Object) edited);
+            Object copy = SduiComponentFilter.parseComponent(component, edited);
             return copy != null ? copy : component;
         } catch (Throwable t) {
             Diagnostics.error("viewer tap to hide failed", t);

@@ -39,7 +39,13 @@ final class PostCommentary {
 
     /** The post's text, or null when none could be found. */
     static String text(byte[] payload) {
-        byte[] component = component(payload, 0);
+        if (payload == null) return null;
+        return text(payload, 0, payload.length);
+    }
+
+    /** Zero-copy slice entry point so feed-full-update avoids serializing the full component. */
+    static String text(byte[] payload, int from, int to) {
+        byte[] component = findComponent(payload, from, to, 0);
         if (component == null) return null;
         List<ProtoEdit.Field> fields = ProtoEdit.parse(component);
         if (fields == null) return null;
@@ -83,31 +89,133 @@ final class PostCommentary {
         return text != null && TRACKING_ID.matcher(text).matches();
     }
 
-    /** The first component, in order, whose view tracking is named feed-commentary. */
-    private static byte[] component(byte[] data, int depth) {
-        if (data == null || depth > MAX_DEPTH || !ProtoEdit.contains(data, NAME)) return null;
-        List<ProtoEdit.Field> fields = ProtoEdit.parse(data);
-        if (fields == null) return null;
-        for (ProtoEdit.Field field : fields) {
-            if (field.number == VIEW_TRACKING && field.wireType == 2 && NAME.equals(viewName(field.data))) return data;
+    /**
+     * The first component, in order, whose view tracking is named feed-commentary. Walks wire-format field
+     * spans in place so unrelated sibling fields (media, reactions, triggers) are never copied out of the feed blob.
+     */
+    private static byte[] findComponent(byte[] data, int from, int to, int depth) {
+        if (data == null || depth > MAX_DEPTH || from < 0 || to > data.length || from >= to
+                || !ProtoScanner.containsAscii(data, from, to, NAME)) {
+            return null;
         }
-        for (ProtoEdit.Field field : fields) {
-            if (field.wireType != 2 || !ProtoEdit.contains(field.data, NAME)) continue;
-            byte[] found = component(field.data, depth + 1);
+        int[] cursor = new int[1];
+        int pos = from;
+        boolean matchedSelf = false;
+        int[] children = null;
+        int childCount = 0;
+        while (pos < to) {
+            cursor[0] = pos;
+            long key = readVarint(data, cursor, to);
+            if (cursor[0] < 0) return null;
+            pos = cursor[0];
+            int number = (int) (key >>> 3);
+            int wireType = (int) (key & 7);
+            if (number == 0) return null;
+            if (wireType == 0) {
+                cursor[0] = pos;
+                readVarint(data, cursor, to);
+                if (cursor[0] < 0) return null;
+                pos = cursor[0];
+            } else if (wireType == 1) {
+                pos += 8;
+            } else if (wireType == 5) {
+                pos += 4;
+            } else if (wireType == 2) {
+                cursor[0] = pos;
+                long len = readVarint(data, cursor, to);
+                if (cursor[0] < 0 || len < 0 || len > to - cursor[0]) return null;
+                int start = cursor[0];
+                int stop = start + (int) len;
+                pos = stop;
+                if (number == VIEW_TRACKING && matchesViewName(data, start, stop, NAME)) {
+                    matchedSelf = true;
+                } else if (!matchedSelf && ProtoScanner.containsAscii(data, start, stop, NAME)) {
+                    if (children == null) {
+                        children = new int[8];
+                    } else if (childCount + 2 > children.length) {
+                        children = java.util.Arrays.copyOf(children, children.length * 2);
+                    }
+                    children[childCount++] = start;
+                    children[childCount++] = stop;
+                }
+            } else {
+                return null;
+            }
+            if (pos > to) return null;
+        }
+        if (matchedSelf) return java.util.Arrays.copyOfRange(data, from, to);
+        for (int i = 0; i < childCount; i += 2) {
+            byte[] found = findComponent(data, children[i], children[i + 1], depth + 1);
             if (found != null) return found;
         }
         return null;
     }
 
-    private static String viewName(byte[] viewTracking) {
-        List<ProtoEdit.Field> fields = ProtoEdit.parse(viewTracking);
-        if (fields == null) return null;
-        for (ProtoEdit.Field field : fields) {
-            if (field.number == VIEW_NAME && field.wireType == 2) {
-                return new String(field.data, StandardCharsets.UTF_8);
+    /** True when the ViewTrackingAnnotations slice is valid protobuf whose first field 1 equals {@code wanted}. */
+    private static boolean matchesViewName(byte[] data, int from, int to, String wanted) {
+        int[] cursor = new int[1];
+        int pos = from;
+        boolean foundFirst = false;
+        boolean matched = false;
+        while (pos < to) {
+            cursor[0] = pos;
+            long key = readVarint(data, cursor, to);
+            if (cursor[0] < 0) return false;
+            pos = cursor[0];
+            int number = (int) (key >>> 3);
+            int wireType = (int) (key & 7);
+            if (number == 0) return false;
+            if (wireType == 0) {
+                cursor[0] = pos;
+                readVarint(data, cursor, to);
+                if (cursor[0] < 0) return false;
+                pos = cursor[0];
+            } else if (wireType == 1) {
+                pos += 8;
+            } else if (wireType == 5) {
+                pos += 4;
+            } else if (wireType == 2) {
+                cursor[0] = pos;
+                long len = readVarint(data, cursor, to);
+                if (cursor[0] < 0 || len < 0 || len > to - cursor[0]) return false;
+                int start = cursor[0];
+                int stop = start + (int) len;
+                pos = stop;
+                if (!foundFirst && number == VIEW_NAME) {
+                    foundFirst = true;
+                    matched = equalsAscii(data, start, stop, wanted);
+                }
+            } else {
+                return false;
+            }
+            if (pos > to) return false;
+        }
+        return matched;
+    }
+
+    private static boolean equalsAscii(byte[] data, int from, int to, String ascii) {
+        int len = ascii.length();
+        if (to - from != len) return false;
+        for (int i = 0; i < len; i++) {
+            if (data[from + i] != (byte) ascii.charAt(i)) return false;
+        }
+        return true;
+    }
+
+    private static long readVarint(byte[] data, int[] cursor, int limit) {
+        int at = cursor[0];
+        long value = 0;
+        for (int shift = 0; shift < 64; shift += 7) {
+            if (at >= limit) break;
+            byte b = data[at++];
+            value |= (long) (b & 0x7F) << shift;
+            if (b >= 0) {
+                cursor[0] = at;
+                return value;
             }
         }
-        return null;
+        cursor[0] = -1;
+        return 0;
     }
 
     /** Keeps the longest piece of writing under this message, leaving state bindings out. */
